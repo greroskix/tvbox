@@ -75,13 +75,20 @@ module.exports = ({ pasta, dados, iniciar }) => {
     // Fecha o navegador que usa este perfil (o do launcher), nunca o do dia a dia. Pede com educação antes de encerrar, para não perder logins.
     fecharPerfil: perfil => new Promise(ok => {
       const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32\\WindowsPowerShell\\v1.0\\powershell.exe');
-      const achar = "function A { Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(chrome|msedge|brave|vivaldi|opera)\\.exe$' -and $_.CommandLine -and $_.CommandLine.IndexOf($env:TVBOX_PERFIL, [StringComparison]::OrdinalIgnoreCase) -ge 0 } }";
-      execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', achar + "; $l = @(A); if ($l.Count) { foreach ($p in $l) { $x = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue; if ($x -and $x.MainWindowHandle -ne 0) { [void]$x.CloseMainWindow() } }; Start-Sleep -Milliseconds 1200; A | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }"],
+      const achar = "function A { Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(chrome|msedge|brave|vivaldi|opera|firefox)\\.exe$' -and $_.CommandLine -and $_.CommandLine.IndexOf($env:TVBOX_PERFIL, [StringComparison]::OrdinalIgnoreCase) -ge 0 } }";
+      execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', achar + "; $l = @(A); if ($l.Count) { foreach ($p in $l) { $x = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue; if ($x -and $x.MainWindowHandle -ne 0) { [void]$x.CloseMainWindow() } }; Start-Sleep -Milliseconds 800; A | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }"],
         { windowsHide: true, timeout: 15000, env: { ...process.env, TVBOX_PERFIL: perfil } }, () => ok());
     }),
     // Rodando como administrador? O launcher nunca deve ficar assim, porque recebe comandos do celular e abre sites.
     administrador: () => new Promise(ok => execFile(sys('whoami.exe'), ['/groups'], { windowsHide: true, timeout: 5000 }, (e, t) => ok(!e && /S-1-16-(12288|16384)/.test(t)))),
-    fechar: pid => spawn(sys('taskkill.exe'), ['/PID', String(pid)], { windowsHide: true }).on('error', () => {}),
+    // Garante que o Explorer (área de trabalho normal do Windows) esteja rodando ao sair da TV Box.
+    voltarParaWindows: () => {
+      const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+      const explorer = path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe');
+      execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', "if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process -FilePath $env:TVBOX_EXPLORER }"],
+        { windowsHide: true, timeout: 5000, env: { ...process.env, TVBOX_EXPLORER: explorer } }, () => {});
+    },
+    fechar: pid => spawn(sys('taskkill.exe'), ['/PID', String(pid), '/T', '/F'], { windowsHide: true }).on('error', () => {}),
     desligar: () => spawn(sys('shutdown.exe'), ['/s', '/t', '0'], { windowsHide: true })
   };
 };

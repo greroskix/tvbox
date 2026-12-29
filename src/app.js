@@ -465,9 +465,10 @@ function telaSair() {
     lista(linha('Cancelar', voltar), linha('Desligar agora', () => chamar('energia', 'desligar'), { perigo: true }))), { perigo: true });
   desligar.dataset.soaqui = 1;
   painel('Sair', lista(
+    linha('Voltar para o Windows', () => chamar('energia', 'windows')),
     linha('Minimizar', () => { fecharPaineis(false); chamar('energia', 'minimizar'); }),
     linha('Fechar o launcher', () => chamar('energia', 'fechar')), desligar),
-    el('p', { textContent: 'Ao minimizar ou fechar, os celulares são desconectados. O controle volta quando o launcher for aberto neste computador.' })).dataset.celular = 1;
+    el('p', { textContent: 'Em "Voltar para o Windows", o launcher fecha e a área de trabalho normal volta. Para retornar à TV Box, clique no atalho My TvBox na área de trabalho.' })).dataset.celular = 1;
 }
 $('#bCelular').onclick = telaCelular; $('#bOpcoes').onclick = telaOpcoes; $('#bSair').onclick = telaSair;
 

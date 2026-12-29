@@ -219,9 +219,16 @@ async function baixarLogo(u, canal, arq) {
 let fechandoPerfil = Promise.resolve(), pedido = 0;
 function fecharSite() {
   pedido++;
-  site.fechar(); externo.fechar().catch(() => {});
+  site.fechar();
+  const fechandoExt = externo.fechar().catch(() => {});
   noSite = false;
-  if (siteAberto) { if (sistema.fecharPerfil && siteAberto.perfil) fechandoPerfil = sistema.fecharPerfil(siteAberto.perfil); else sistema.fechar(siteAberto.pid); siteAberto = null; }
+  if (siteAberto) {
+    const alvo = siteAberto; siteAberto = null;
+    if (sistema.fecharPerfil && alvo.perfil) fechandoPerfil = Promise.all([fechandoExt, sistema.fecharPerfil(alvo.perfil)]).then(() => {});
+    else { sistema.fechar(alvo.pid); fechandoPerfil = fechandoExt; }
+  } else {
+    fechandoPerfil = fechandoExt;
+  }
 }
 async function abrirSite(item) {
   const url = new URL(item.alvo);
@@ -261,7 +268,7 @@ async function abrirSite(item) {
         celular.avisar({ aviso: 'O site abriu, mas as setas não funcionam neste navegador. Toque em Início para sair.' });
       }
       const abriuEm = Date.now(), p = siteAberto = await iniciar(n.exe, args, env);
-      p.perfil = n.id === 'firefox' ? null : n.perfil;
+      p.perfil = n.perfil;
       p.once('exit', () => {
         if (siteAberto !== p || (p.perfil && WIN && Date.now() - abriuEm < 5000)) return; // o navegador trocou de processo ao abrir: a janela continua lá
         siteAberto = null; if (lugar === 'navegador') { irPara('launcher'); win?.focus(); }
@@ -277,6 +284,7 @@ async function abrirSite(item) {
 // Devolve como o que abriu é controlado: 'interno' (setas), 'externo' (mouse pelo joystick) ou false (programa).
 async function abrir(item) {
   abriuAlgo = true;
+  if (comSite() || siteAberto) { fecharSite(); await fechandoPerfil; }
   let jeito = item.tipo === 'site' ? 'externo' : false;
   try {
     if (item.tipo === 'site') jeito = await abrirSite(item) || jeito;
@@ -301,8 +309,9 @@ function trazerLauncher() {
   }, 250);
 }
 function voltarAoLauncher() {
-  // Já está na tela inicial (talvez em outro monitor): só garante que nada o cubra, sem roubar o foco nem mexer na janela.
-  if (win && lugar === 'launcher' && !comSite() && !siteAberto && win.isVisible() && !minimizada && !win.isMinimized()) {
+  const temAberto = comSite() || !!siteAberto || noSite;
+  // Já está na tela inicial sem nenhum site aberto: só garante que nada o cubra.
+  if (!temAberto && win && lugar === 'launcher' && win.isVisible() && !minimizada && !win.isMinimized()) {
     contarLugar();
     if (!win.isFocused()) { win.setAlwaysOnTop(true); win.moveTop(); setTimeout(() => win?.setAlwaysOnTop(false), 200); }
     return;
@@ -318,6 +327,11 @@ let minimizada = 0;
 const reaberta = pediram => { if (pediram !== true && Date.now() - minimizada < 1000) return; minimizada = 0; celular.pausar(false); };
 function energia(acao) {
   if (acao === 'fechar') { celular.despedir('fechado'); fecharSite(); return setTimeout(() => app.quit(), 200); }
+  if (acao === 'windows') {
+    celular.despedir('fechado'); fecharSite();
+    if (WIN && sistema.voltarParaWindows) sistema.voltarParaWindows();
+    return setTimeout(() => app.quit(), 400);
+  }
   if (acao === 'minimizar') { minimizada = Date.now(); win.minimize(); return celular.pausar(true); }
   if (acao === 'desligar' && !process.env.TVBOX_DATA) sistema.desligar();
 }
@@ -394,7 +408,7 @@ function criarJanela() {
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.on('app-command', (e, c) => { if (c === 'browser-backward') win.webContents.send('comando', 'voltar-tv'); });
   win.on('restore', () => reaberta());
-  win.on('focus', () => { if (!win.isMinimized()) reaberta(); noSite = false; if (!comSite()) irPara('launcher'); });
+  win.on('focus', () => { if (!win.isMinimized()) reaberta(); if (!comSite() && !siteAberto) { noSite = false; irPara('launcher'); } });
   win.on('closed', () => { win = null; });
 }
 const executavel = () => (WIN ? process.execPath : '/usr/bin/minha-tv-box');

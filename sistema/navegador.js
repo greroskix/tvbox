@@ -153,9 +153,8 @@ async function encerrar() {
   const n = nav; if (!n) return;
   nav = null; n.trocando = true; n.saiu ||= Promise.resolve();
   n.envia?.('Browser.close').catch(() => {});
-  if (await Promise.race([n.saiu.then(() => n.vivo && !n.pronto), new Promise(r => setTimeout(() => r(true), 2500))])) {
-    if (n.fecharPerfil) await n.fecharPerfil().catch(() => {});
-    else try { process.kill(-n.p.pid, 'SIGKILL'); } catch { /* já fechou */ }
-    await Promise.race([n.saiu, new Promise(r => setTimeout(r, 1500))]);
-  }
+  await Promise.race([n.saiu, new Promise(r => setTimeout(r, 1200))]);
+  if (n.fecharPerfil) await n.fecharPerfil().catch(() => {});
+  else try { process.kill(-n.p.pid, 'SIGKILL'); } catch { /* já fechou */ }
+  await Promise.race([n.saiu, new Promise(r => setTimeout(r, 1000))]);
 }

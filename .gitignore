@@ -3,3 +3,5 @@ dist/
 dl/
 __pycache__/
 *.log
+
+instalador.zip
