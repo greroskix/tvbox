@@ -22,7 +22,7 @@ chmod 755 $R/usr/bin/minha-tv-box
 cat > $R/usr/share/applications/minha-tv-box.desktop <<'F'
 [Desktop Entry]
 Type=Application
-Name=Minha TV Box
+Name=My TvBox
 Comment=Launcher no estilo TV Box
 Exec=/usr/bin/minha-tv-box
 Icon=minha-tv-box

@@ -1,10 +1,18 @@
 const $ = s => document.querySelector(s);
-const camada = $('#camada'), inicio = $('#inicio'), trilhos = { app: $('#apps'), site: $('#sites') };
+const camada = $('#camada'), inicio = $('#inicio'), trilhos = { abertos: $('#abertos'), streaming: $('#streaming') };
 let config, estado, movendo = null, dispositivo = 'teclado', joyTipo = 'xbox', pilha = [], ultimoUid = null, abrindo = 0;
 let ajuste = false, escolhendo = null;
 const simples = () => estado?.modo === 'simples' && !ajuste;
 const infoIcones = new Map(); // uid -> {src, rgb, cheia}
-const grupo = i => i.tipo === 'site' ? 'site' : 'app';
+const CATEGORIAS = [['abertos', 'Canais abertos'], ['streaming', 'Serviços de streaming']];
+const grupo = i => {
+  if (i?.categoria === 'abertos' || i?.categoria === 'streaming') return i.categoria;
+  const texto = `${i?.nome || ''} ${i?.alvo || ''}`;
+  if (/globo.*ao vivo|globoplay\.globo\.com\/tv-globo\/ao-vivo|@sbt\/live|\bsbt\b/i.test(texto)) return 'abertos';
+  if (/(netflix|primevideo|hbomax|disneyplus)\./i.test(i?.alvo || '') || /netflix|amazon prime|prime video|hbo\s*max|disney\s*(\+|plus)/i.test(i?.nome || '')) return 'streaming';
+  return null;
+};
+const itensVisiveis = () => config.itens.filter(i => grupo(i) !== null);
 const blocoDe = uid => inicio.querySelector(`.bloco[data-uid="${uid}"]`);
 const itemDe = b => config.itens.find(i => i.uid === b?.dataset.uid);
 
@@ -114,7 +122,7 @@ let tCatalogo;
 const reduzir = src => new Promise(ok => { const im = new Image(); im.onerror = () => ok(null); im.onload = () => { const e = 96 / Math.max(im.width, im.height), c = el('canvas', { width: Math.max(1, Math.round(im.width * e)), height: Math.max(1, Math.round(im.height * e)) }); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/webp', .9)); }; im.src = src; });
 function mandarCatalogo() {
   clearTimeout(tCatalogo);
-  tCatalogo = setTimeout(async () => chamar('catalogo', await Promise.all(config.itens.map(async i => ({ uid: i.uid, nome: i.nome, img: infoIcones.has(i.uid) ? await reduzir(infoIcones.get(i.uid).src) : null })))).catch(() => {}), 300);
+  tCatalogo = setTimeout(async () => chamar('catalogo', await Promise.all(itensVisiveis().map(async i => ({ uid: i.uid, nome: i.nome, img: infoIcones.has(i.uid) ? await reduzir(infoIcones.get(i.uid).src) : null })))).catch(() => {}), 300);
 }
 function novoBloco(item) {
   const b = el('button', { className: 'f bloco', onclick: () => movendo ? fimMover() : abrir(item), oncontextmenu: e => { e.preventDefault(); if (!movendo && !simples()) menuItem(item); } },
@@ -129,22 +137,23 @@ function desenhar(focar) {
   document.body.classList.toggle('simples', simples());
   $('#facil').hidden = !simples(); $('#bPronto').hidden = !ajuste;
   $('#grade').replaceChildren();
+  const visiveis = itensVisiveis();
   if (simples()) {
     for (const t of Object.values(trilhos)) t.replaceChildren();
-    $('#grade').replaceChildren(...(config.itens.length ? config.itens.map(novoBloco) : [el('p', { textContent: config.padroes ? 'Ainda não há nada aqui. Aperte F2 no teclado para adicionar sites.' : 'Preparando os programas…' })]));
-    config.itens.forEach(i => buscarIcone(i));
+    $('#grade').replaceChildren(...(visiveis.length ? visiveis.map(novoBloco) : [el('p', { textContent: config.padroes ? 'Ainda não há nada aqui. Aperte F2 no teclado para adicionar sites.' : 'Preparando os programas…' })]));
+    visiveis.forEach(i => buscarIcone(i));
     if (focar !== false) { const b = blocoDe(focar || ultimoUid) || inicio.querySelector('.bloco'); b?.focus({ preventScroll: true }); if (b) revelar(b); }
     return;
   }
   const rol = Object.values(trilhos).map(t => t.scrollLeft);
-  for (const g of ['app', 'site']) {
-    const blocos = config.itens.filter(i => grupo(i) === g).map(novoBloco);
-    if (g === 'site') blocos.push(el('button', { className: 'f bloco mais', onclick: () => movendo ? fimMover() : telaSite() }, el('div', { className: 'capa' }, el('b', { textContent: '+' })), el('span', { textContent: 'Adicionar site' })));
+  for (const g of ['abertos', 'streaming']) {
+    const blocos = visiveis.filter(i => grupo(i) === g).map(novoBloco);
+    if (g === 'streaming') blocos.push(el('button', { className: 'f bloco mais', onclick: () => movendo ? fimMover() : telaSite() }, el('div', { className: 'capa' }, el('b', { textContent: '+' })), el('span', { textContent: 'Adicionar site' })));
     trilhos[g].replaceChildren(...blocos);
     trilhos[g].hidden = trilhos[g].previousElementSibling.hidden = !blocos.length;
   }
   Object.values(trilhos).forEach((t, i) => { t.scrollLeft = rol[i]; });
-  config.itens.forEach(i => buscarIcone(i));
+  visiveis.forEach(i => buscarIcone(i));
   if (focar !== false) {
     const b = blocoDe(focar || ultimoUid) || inicio.querySelector('.bloco');
     b.focus({ preventScroll: true }); revelar(b);
@@ -266,7 +275,9 @@ function telaSite(item) {
   const link = el('input', { className: 'f campo', value: item?.alvo || '', placeholder: 'Ex.: youtube.com', spellcheck: false });
   const navs = [{ id: 'interno', nome: 'No próprio launcher' }, { id: 'padrao', nome: 'Padrão do sistema' }, ...estado.navegadores];
   let nav = Math.max(0, navs.findIndex(n => n.id === item?.navegador)), cheia = !!item?.cheia;
+  let cat = Math.max(0, CATEGORIAS.findIndex(c => c[0] === (item && grupo(item) || 'streaming')));
   const troca = (l, t) => { l.querySelector('em').textContent = t; };
+  const lCat = linha('Categoria', () => { cat = (cat + 1) % CATEGORIAS.length; troca(lCat, CATEGORIAS[cat][1]); }, { valor: CATEGORIAS[cat][1] });
   const lNav = linha('Abrir o site', () => { nav = (nav + 1) % navs.length; troca(lNav, navs[nav].nome); explicar(); }, { valor: navs[nav].nome });
   const modo = () => cheia ? 'Tela cheia' : 'Janela normal';
   const ajuda = el('p'), explicar = () => {
@@ -278,7 +289,7 @@ function telaSite(item) {
   const salvarSite = () => {
     let u; const t = link.value.trim();
     try { u = new URL(/^https?:\/\//i.test(t) ? t : 'https://' + t); if (!u.hostname.includes('.')) throw 0; } catch { link.focus(); return avisar('Esse link não parece um site. Confira e tente de novo.'); }
-    const h = u.hostname.replace(/^www\./, '').split('.')[0], dados = { tipo: 'site', nome: nome.value.trim() || h[0].toUpperCase() + h.slice(1), alvo: u.href, navegador: navs[nav].id, cheia };
+    const h = u.hostname.replace(/^www\./, '').split('.')[0], dados = { tipo: 'site', nome: nome.value.trim() || h[0].toUpperCase() + h.slice(1), alvo: u.href, navegador: navs[nav].id, cheia, categoria: CATEGORIAS[cat][0] };
     if (!item) return incluir(dados);
     if (item.alvo !== dados.alvo) infoIcones.delete(item.uid);
     Object.assign(item, dados); gravar(); fecharPaineis(true, item.uid); avisar(`${item.nome} atualizado.`);
@@ -287,7 +298,7 @@ function telaSite(item) {
   const prontos = item ? null : linha('Usar um site pronto', () => painel('Sites prontos', lista(...SITES.map(([n, u, soNavegador]) => linha(n, () => { voltar(); nome.value = n; link.value = u; // filmes protegidos só tocam no navegador
     nav = soNavegador ? Math.min(2, navs.length - 1) : 0; cheia = !!soNavegador; troca(lNav, navs[nav].nome); troca(lModo, modo()); explicar(); salvo.focus(); }, { letra: true })))));
   const salvo = linha(item ? 'Salvar mudanças' : 'Adicionar à tela inicial', salvarSite);
-  painel(item ? 'Editar site' : 'Adicionar site', el('label', { className: 'rotulo' }, 'Nome', nome), el('label', { className: 'rotulo' }, 'Link', link), lista(lNav, lModo, salvo, prontos), ajuda);
+  painel(item ? 'Editar site' : 'Adicionar site', el('label', { className: 'rotulo' }, 'Nome', nome), el('label', { className: 'rotulo' }, 'Link', link), lista(lCat, lNav, lModo, salvo, prontos), ajuda);
 }
 function menuItem(item) {
   painel(item.nome, lista(

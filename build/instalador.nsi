@@ -3,12 +3,12 @@ SetCompressor /SOLID lzma
 !include MUI2.nsh
 !include nsDialogs.nsh
 !include LogicLib.nsh
-!define NOME "Minha TV Box"
-!define CHAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\MinhaTVBox"
-!define REGRA "Minha TV Box (controle pelo celular)"
+!define NOME "My TvBox"
+!define CHAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\MyTvBox"
+!define REGRA "My TvBox (controle pelo celular)"
 !define INICIO "Software\Microsoft\Windows\CurrentVersion\Run"
 Name "${NOME}"
-OutFile "../dist/Minha-TV-Box-Windows.exe"
+OutFile "../dist/My-TvBox-Windows.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\${NOME}"
 BrandingText " "
@@ -16,7 +16,7 @@ ManifestDPIAware true
 !define MUI_ICON icon.ico
 !define MUI_UNICON icon.ico
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${NOME}.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "Abrir o Minha TV Box agora"
+!define MUI_FINISHPAGE_RUN_TEXT "Abrir o My TvBox agora"
 Var Modo
 Var RPadrao
 Var RSimples
@@ -88,7 +88,7 @@ Section
   SetOutPath "$INSTDIR"
   CreateShortCut "$DESKTOP\${NOME}.lnk" "$INSTDIR\${NOME}.exe"
   CreateShortCut "$SMPROGRAMS\${NOME}.lnk" "$INSTDIR\${NOME}.exe"
-  WriteRegStr HKCU "${INICIO}" "MinhaTVBox" '"$INSTDIR\${NOME}.exe" --inicio'
+  WriteRegStr HKCU "${INICIO}" "MyTvBox" '"$INSTDIR\${NOME}.exe" --inicio'
   WriteRegStr HKCU "${CHAVE}" DisplayName "${NOME}"
   WriteRegStr HKCU "${CHAVE}" DisplayVersion "2.8.0"
   WriteRegStr HKCU "${CHAVE}" DisplayIcon "$INSTDIR\${NOME}.exe"
@@ -100,7 +100,7 @@ Section Uninstall
   Sleep 800
   Delete "$DESKTOP\${NOME}.lnk"
   Delete "$SMPROGRAMS\${NOME}.lnk"
-  DeleteRegValue HKCU "${INICIO}" "MinhaTVBox"
+  DeleteRegValue HKCU "${INICIO}" "MyTvBox"
   ExecShellWait "runas" "$SYSDIR\netsh.exe" 'advfirewall firewall delete rule name="${REGRA}"' SW_HIDE
   DeleteRegKey HKCU "${CHAVE}"
   ; Caminho fixo: nunca apaga outra pasta.

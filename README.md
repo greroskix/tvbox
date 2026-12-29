@@ -1,4 +1,4 @@
-# Minha TV Box
+# My TvBox
 
 Launcher no estilo TV Box para Windows e Linux (Zorin/Ubuntu). Abre programas e sites em tela cheia, com teclado, joystick, controle de TV ou celular.
 

@@ -30,21 +30,28 @@ const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, 
 let win, config, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
 
 const PADRAO = {
-  versao: 7, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true,
+  versao: 8, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true,
   celular: false, chave: '', padroes: 0,
 itens: []
 };
+const CATEGORIAS = ['abertos', 'streaming'];
 // O que já vem na tela inicial, nesta ordem. Usa sempre o site, porque nele as setas do controle funcionam.
-// Globoplay, HBO Max, Netflix e Prime usam vídeo protegido, que só toca em um navegador completo.
+// Globoplay, HBO Max, Netflix, Prime e Disney+ usam vídeo protegido, que só toca em um navegador completo.
 const PADROES = [
-  { nome: 'Globo ao vivo', alvo: 'https://globoplay.globo.com/tv-globo/ao-vivo/6120663/', navegador: 'padrao', cheia: true },
-  { nome: 'Spotify', programa: /^spotify$/i, alvo: 'https://open.spotify.com/', navegador: 'padrao', cheia: true },
-  { nome: 'YouTube', alvo: 'https://www.youtube.com/', navegador: 'interno', cheia: false },
-  { nome: 'HBO Max', programa: /^(hbo )?max$/i, alvo: 'https://www.hbomax.com/', navegador: 'padrao', cheia: true },
-  { nome: 'Netflix', programa: /^netflix$/i, alvo: 'https://www.netflix.com/', navegador: 'padrao', cheia: true },
-  { nome: 'Prime Video', programa: /^(amazon )?prime video( for windows| para windows)?$/i, alvo: 'https://www.primevideo.com/', navegador: 'padrao', cheia: true },
-  { nome: 'SBT', alvo: 'https://www.youtube.com/@sbt/live', navegador: 'interno', cheia: false }
+  { nome: 'Globo ao vivo', alvo: 'https://globoplay.globo.com/tv-globo/ao-vivo/6120663/', navegador: 'padrao', cheia: true, categoria: 'abertos' },
+  { nome: 'SBT ao vivo', alvo: 'https://www.youtube.com/@sbt/live', navegador: 'interno', cheia: false, categoria: 'abertos' },
+  { nome: 'Netflix', programa: /^netflix$/i, alvo: 'https://www.netflix.com/', navegador: 'padrao', cheia: true, categoria: 'streaming' },
+  { nome: 'Amazon Prime', programa: /^(amazon )?prime video( for windows| para windows)?$/i, alvo: 'https://www.primevideo.com/', navegador: 'padrao', cheia: true, categoria: 'streaming' },
+  { nome: 'HBO Max', programa: /^(hbo )?max$/i, alvo: 'https://www.hbomax.com/', navegador: 'padrao', cheia: true, categoria: 'streaming' },
+  { nome: 'Disney+', programa: /^disney(\+| plus)?$/i, alvo: 'https://www.disneyplus.com/', navegador: 'padrao', cheia: true, categoria: 'streaming' }
 ];
+const categoriaDe = i => {
+  if (CATEGORIAS.includes(i.categoria)) return i.categoria;
+  const texto = `${i.nome || ''} ${i.alvo || ''}`;
+  if (/globo.*ao vivo|globoplay\.globo\.com\/tv-globo\/ao-vivo|@sbt\/live|\bsbt\b/i.test(texto)) return 'abertos';
+  if (/(netflix|primevideo|hbomax|disneyplus)\./i.test(i.alvo || '') || /netflix|amazon prime|prime video|hbo\s*max|disney\s*(\+|plus)/i.test(i.nome || '')) return 'streaming';
+  return null;
+};
 const protegido = u => { try { return /(^|\.)(globoplay\.globo|open\.spotify|hbomax|netflix|primevideo|disneyplus)\.com$/.test(new URL(u).hostname); } catch { return false; } };
 const MODOS = ['padrao', 'simples'];
 function registrar(onde, e) {
@@ -74,7 +81,11 @@ function carregar() {
     else if (i.tipo === 'site' && protegido(i.alvo)) { if (i.navegador === 'interno') i.navegador = 'padrao'; i.cheia = true; }
   }
   delete config.celularAdiciona; // adicionar é só no computador
-  config.versao = 7;
+  if (lido.versao && lido.versao < 8) for (const i of config.itens) {
+    const cat = categoriaDe(i);
+    if (cat) i.categoria = cat;
+  }
+  config.versao = 8;
   // O instalador do Windows grava aqui o modo escolhido; vale uma vez por instalação.
   const escolha = path.join(path.dirname(process.execPath), 'modo.txt');
   if (WIN && fs.existsSync(escolha)) {
@@ -123,7 +134,7 @@ function limparItens(l) {
   return l.slice(0, 200).flatMap(i => {
     const nome = String(i?.nome || '').slice(0, 40), uid = String(i?.uid || '');
     if (!nome || !/^[\w-]{1,64}$/.test(uid)) return [];
-    const base = { uid, tipo: i.tipo, nome, icone: naPastaDeIcones(i.icone) ? i.icone : null };
+    const base = { uid, tipo: i.tipo, nome, icone: naPastaDeIcones(i.icone) ? i.icone : null, ...(CATEGORIAS.includes(i.categoria) ? { categoria: i.categoria } : {}) };
     if (i.tipo === 'site') {
       let u; try { u = new URL(i.alvo); } catch { return []; }
       // Endereço da rede de casa só entra pelo computador, nunca por quem está com o celular.
@@ -373,7 +384,7 @@ async function ligarCelular() {
 const telaEscolhida = () => screen.getAllDisplays().find(d => d.id === config.tela) || screen.getPrimaryDisplay();
 function criarJanela() {
   win = new BrowserWindow({
-    ...telaEscolhida().bounds, frame: false, fullscreen: true, show: false, backgroundColor: '#0B1526', title: 'Minha TV Box',
+    ...telaEscolhida().bounds, frame: false, fullscreen: true, show: false, backgroundColor: '#0B1526', title: 'My TvBox',
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }
   });
@@ -393,7 +404,7 @@ const executavel = () => (WIN ? process.execPath : '/usr/bin/minha-tv-box');
 
 function iniciarJunto(liga) {
   if (!app.isPackaged) return;
-  if (WIN) app.setLoginItemSettings({ openAtLogin: liga, path: process.execPath, args: ['--inicio'], name: 'MinhaTVBox' });
+  if (WIN) app.setLoginItemSettings({ openAtLogin: liga, path: process.execPath, args: ['--inicio'], name: 'MyTvBox' });
   else sistema.iniciarJunto(liga, executavel() + ' --inicio');
 }
 
@@ -405,14 +416,14 @@ rota('estado', () => ({
 }));
 rota('salvarItens', itens => { config.itens = limparItens(itens); salvar(); return config.itens.map(i => i.uid); });
 rota('sugerir', async () => {
-  if (config.padroes) return [];
+  if (config.padroes >= 2) return [];
   const novos = [];
   const casa = u => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + (x.hostname.endsWith('youtube.com') ? x.pathname : ''); } catch { return u; } };
   for (const p of PADROES) {
     if (config.itens.some(i => i.nome.toLowerCase() === p.nome.toLowerCase() || (p.alvo && i.tipo === 'site' && casa(i.alvo) === casa(p.alvo)))) continue;
-        novos.push({ uid: crypto.randomUUID(), nome: p.nome, icone: null, tipo: 'site', alvo: p.alvo, navegador: p.navegador, cheia: p.cheia });
+        novos.push({ uid: crypto.randomUUID(), nome: p.nome, icone: null, tipo: 'site', alvo: p.alvo, navegador: p.navegador, cheia: p.cheia, categoria: p.categoria });
   }
-  config.padroes = 1; salvar();
+  config.padroes = 2; salvar();
   return novos;
 });
 // O mouse passou pelo launcher: ele está à vista, então o controle volta a valer aqui.
@@ -477,9 +488,9 @@ rota('esquecerContas', async () => {
   await new Promise(r => setTimeout(r, 1500));
   for (const n of sistema.navegadores()) fs.rmSync(n.perfil, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 });
 });
-const COPIA = [{ name: 'Configuração do Minha TV Box', extensions: ['json'] }];
+const COPIA = [{ name: 'Configuração do My TvBox', extensions: ['json'] }];
 rota('exportar', async destino => {
-  const r = destino && process.env.TVBOX_DATA && !app.isPackaged ? { filePath: destino } : await dialog.showSaveDialog(win, { title: 'Salvar configuração', defaultPath: 'Minha TV Box - configuracao.json', filters: COPIA });
+  const r = destino && process.env.TVBOX_DATA && !app.isPackaged ? { filePath: destino } : await dialog.showSaveDialog(win, { title: 'Salvar configuração', defaultPath: 'My TvBox - configuracao.json', filters: COPIA });
   if (r.canceled || !r.filePath) return null;
   const itens = config.itens.map(({ uid, icone, ...i }) => ({ ...i, imagem: icone ? lerImagem(icone) : null }));
   const { modo, wifi, sons, dicas, mouseJoystick, descanso } = config;
@@ -491,7 +502,7 @@ rota('importar', async origem => {
   if (r.canceled || !r.filePaths?.[0]) return null;
   if (fs.statSync(r.filePaths[0]).size > 30e6) throw new Error('Arquivo grande demais');
   const d = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
-  if (d?.tipo !== 'minha-tv-box' || !Array.isArray(d.itens)) throw new Error('Este arquivo não é uma configuração do Minha TV Box');
+  if (d?.tipo !== 'minha-tv-box' || !Array.isArray(d.itens)) throw new Error('Este arquivo não é uma configuração do My TvBox');
   const itens = [], fora = [], navs = ['interno', 'padrao', ...sistema.navegadores().map(n => n.id)];
   for (const i of d.itens.slice(0, 200)) {
     const nome = String(i?.nome || '').slice(0, 40), novo = { uid: crypto.randomUUID(), tipo: i?.tipo, nome, icone: null };

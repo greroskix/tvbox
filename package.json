@@ -14,7 +14,7 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
-  "productName": "Minha TV Box",
+  "productName": "My TvBox",
   "private": true,
   "build": {
     "appId": "br.guilherme.minhatvbox",
