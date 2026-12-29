@@ -1,8 +1,7 @@
 const $ = s => document.querySelector(s);
 const camada = $('#camada'), inicio = $('#inicio'), trilhos = { abertos: $('#abertos'), streaming: $('#streaming') };
 let config, estado, movendo = null, dispositivo = 'teclado', joyTipo = 'xbox', pilha = [], ultimoUid = null, abrindo = 0;
-let ajuste = false, escolhendo = null;
-const simples = () => estado?.modo === 'simples' && !ajuste;
+const simples = () => false;
 const infoIcones = new Map(); // uid -> {src, rgb, cheia}
 const CATEGORIAS = [['abertos', 'Canais abertos'], ['streaming', 'Serviços de streaming']];
 const grupo = i => {
@@ -122,7 +121,7 @@ let tCatalogo;
 const reduzir = src => new Promise(ok => { const im = new Image(); im.onerror = () => ok(null); im.onload = () => { const e = 96 / Math.max(im.width, im.height), c = el('canvas', { width: Math.max(1, Math.round(im.width * e)), height: Math.max(1, Math.round(im.height * e)) }); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/webp', .9)); }; im.src = src; });
 function mandarCatalogo() {
   clearTimeout(tCatalogo);
-  tCatalogo = setTimeout(async () => chamar('catalogo', await Promise.all(itensVisiveis().map(async i => ({ uid: i.uid, nome: i.nome, img: infoIcones.has(i.uid) ? await reduzir(infoIcones.get(i.uid).src) : null })))).catch(() => {}), 300);
+  tCatalogo = setTimeout(async () => chamar('catalogo', await Promise.all(itensVisiveis().map(async i => ({ uid: i.uid, nome: i.nome, img: infoIcones.has(i.uid) ? await reduzir(infoIcones.get(i.uid).src) : null })))).catch(() => { }), 300);
 }
 function novoBloco(item) {
   const b = el('button', { className: 'f bloco', onclick: () => movendo ? fimMover() : abrir(item), oncontextmenu: e => { e.preventDefault(); if (!movendo && !simples()) menuItem(item); } },
@@ -134,17 +133,8 @@ function novoBloco(item) {
 }
 function desenhar(focar) {
   mandarCatalogo();
-  document.body.classList.toggle('simples', simples());
-  $('#facil').hidden = !simples(); $('#bPronto').hidden = !ajuste;
-  $('#grade').replaceChildren();
+  document.body.classList.remove('simples');
   const visiveis = itensVisiveis();
-  if (simples()) {
-    for (const t of Object.values(trilhos)) t.replaceChildren();
-    $('#grade').replaceChildren(...(visiveis.length ? visiveis.map(novoBloco) : [el('p', { textContent: config.padroes ? 'Ainda não há nada aqui. Aperte F2 no teclado para adicionar sites.' : 'Preparando os programas…' })]));
-    visiveis.forEach(i => buscarIcone(i));
-    if (focar !== false) { const b = blocoDe(focar || ultimoUid) || inicio.querySelector('.bloco'); b?.focus({ preventScroll: true }); if (b) revelar(b); }
-    return;
-  }
   const rol = Object.values(trilhos).map(t => t.scrollLeft);
   for (const g of ['abertos', 'streaming']) {
     const blocos = visiveis.filter(i => grupo(i) === g).map(novoBloco);
@@ -224,8 +214,8 @@ function dicas() {
   const b = BOTOES[dispositivo], casa = b.casa(estado);
   const t = movendo ? [[b.setas, 'Mudar de lugar'], [b.ok, 'Pronto']]
     : pilha.length ? [[b.ok, 'Escolher'], [b.voltar, 'Voltar']]
-    : simples() ? [[b.ok, 'Abrir'], casa ? [casa, 'Voltar para esta tela'] : null].filter(Boolean)
-    : [[b.ok, 'Abrir'], b.editar && [b.editar, 'Editar bloco'], casa ? [casa, 'Voltar para cá de outro app'] : null].filter(Boolean);
+      : simples() ? [[b.ok, 'Abrir'], casa ? [casa, 'Voltar para esta tela'] : null].filter(Boolean)
+        : [[b.ok, 'Abrir'], b.editar && [b.editar, 'Editar bloco'], casa ? [casa, 'Voltar para cá de outro app'] : null].filter(Boolean);
   $('#dicas').replaceChildren(...t.map(([k, v]) => el('span', {}, el('kbd', { textContent: k, className: k.length === 1 && dispositivo !== 'teclado' ? 'bola' : '' }), v)));
 }
 
@@ -239,7 +229,6 @@ function painel(titulo, ...filhos) {
   return p;
 }
 function voltar() {
-  if (escolhendo) return;
   if (movendo) return fimMover();
   if (!pilha.length) return;
   som(330);
@@ -295,8 +284,10 @@ function telaSite(item) {
     Object.assign(item, dados); gravar(); fecharPaineis(true, item.uid); avisar(`${item.nome} atualizado.`);
   };
   for (const [c, prox] of [[nome, () => link.focus()], [link, salvarSite]]) c.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); prox(); } };
-  const prontos = item ? null : linha('Usar um site pronto', () => painel('Sites prontos', lista(...SITES.map(([n, u, soNavegador]) => linha(n, () => { voltar(); nome.value = n; link.value = u; // filmes protegidos só tocam no navegador
-    nav = soNavegador ? Math.min(2, navs.length - 1) : 0; cheia = !!soNavegador; troca(lNav, navs[nav].nome); troca(lModo, modo()); explicar(); salvo.focus(); }, { letra: true })))));
+  const prontos = item ? null : linha('Usar um site pronto', () => painel('Sites prontos', lista(...SITES.map(([n, u, soNavegador]) => linha(n, () => {
+    voltar(); nome.value = n; link.value = u; // filmes protegidos só tocam no navegador
+    nav = soNavegador ? Math.min(2, navs.length - 1) : 0; cheia = !!soNavegador; troca(lNav, navs[nav].nome); troca(lModo, modo()); explicar(); salvo.focus();
+  }, { letra: true })))));
   const salvo = linha(item ? 'Salvar mudanças' : 'Adicionar à tela inicial', salvarSite);
   painel(item ? 'Editar site' : 'Adicionar site', el('label', { className: 'rotulo' }, 'Nome', nome), el('label', { className: 'rotulo' }, 'Link', link), lista(lCat, lNav, lModo, salvo, prontos), ajuda);
 }
@@ -346,25 +337,13 @@ function telaOpcoes() {
     await mudar('dicas', DICAS[(DICAS.findIndex(d => d[0] === config.dicas) + 1) % DICAS.length][0]);
     lDicas.querySelector('em').textContent = nomeDicas(); usar(dispositivo); dicas();
   }, { valor: nomeDicas() });
-  const MODO = { padrao: 'Padrão', simples: 'Simples' };
-  const lReabrir = linha('Reabrir agora no novo modo', () => chamar('reabrir'));
-  lReabrir.hidden = config.modo === estado.modo;
-  const lModo = linha('Modo deste computador', async () => {
-    await mudar('modo', config.modo === 'simples' ? 'padrao' : 'simples');
-    lModo.querySelector('em').textContent = MODO[config.modo]; lReabrir.hidden = config.modo === estado.modo;
-    if (!lReabrir.hidden) avisar(`O modo ${MODO[config.modo]} vale na próxima vez que o launcher abrir.`);
-  }, { valor: MODO[config.modo] });
-  const lWifi = estado.modo === 'simples' ? linha('Nome do Wi-Fi mostrado na tela', () => {
-    const c = el('input', { className: 'f campo', value: config.wifi || '', placeholder: 'Ex.: Casa 5G', maxLength: 32, spellcheck: false });
-    const ok = async () => { await mudar('wifi', c.value.trim()); lWifi.querySelector('em').textContent = config.wifi || 'Não informado'; voltar(); };
-    c.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ok(); } };
-    painel('Nome do Wi-Fi', c, lista(linha('Salvar', ok)), el('p', { textContent: 'Aparece no cartão do código, para a pessoa saber em qual rede ligar o celular.' }));
-  }, { valor: config.wifi || 'Não informado' }) : null;
-  const lContas = linha('Sair das contas dos sites', () => { painel('Sair das contas dos sites?', el('p', { textContent: 'YouTube, Netflix e os outros sites abertos pelo launcher vão pedir login de novo. Seus navegadores do dia a dia não mudam.' }),
-    lista(linha('Cancelar', voltar), linha('Sair de todas as contas', async () => {
-      avisar('Saindo das contas…');
-      try { await chamar('esquecerContas'); voltar(); avisar('Pronto. Nenhuma conta ficou conectada.'); } catch { avisar('Não consegui sair de todas. Feche os sites abertos e tente de novo.'); }
-    }, { perigo: true }))).dataset.celular = 1; });
+  const lContas = linha('Sair das contas dos sites', () => {
+    painel('Sair das contas dos sites?', el('p', { textContent: 'YouTube, Netflix e os outros sites abertos pelo launcher vão pedir login de novo. Seus navegadores do dia a dia não mudam.' }),
+      lista(linha('Cancelar', voltar), linha('Sair de todas as contas', async () => {
+        avisar('Saindo das contas…');
+        try { await chamar('esquecerContas'); voltar(); avisar('Pronto. Nenhuma conta ficou conectada.'); } catch { avisar('Não consegui sair de todas. Feche os sites abertos e tente de novo.'); }
+      }, { perigo: true }))).dataset.celular = 1;
+  });
   const lCopiar = linha('Salvar esta configuração em um arquivo', async () => {
     try { if (await chamar('exportar')) avisar('Configuração salva. Leve o arquivo para o outro computador.'); } catch { avisar('Não consegui salvar o arquivo.'); }
   });
@@ -375,8 +354,8 @@ function telaOpcoes() {
       avisar(r.fora.length ? `Configuração aplicada. Programas não entram por arquivo: ${r.fora.join(', ')}.` : 'Configuração aplicada.');
     } catch (e) { avisar(/não é uma configuração/.test(e.message) ? e.message + '.' : 'Não consegui ler esse arquivo.'); }
   });
-  for (const l of [lModo, lReabrir, lWifi, lCopiar, lUsar]) if (l) l.dataset.soaqui = 1;
-  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, estado.windows ? liga('Joystick vira mouse nos sites', 'mouseJoystick') : null, liga('Descanso de tela depois de 10 minutos', 'descanso'), linha('Ver o descanso de tela agora', () => { fecharPaineis(false); descansar(); }), tela, lContas, lCopiar, lUsar),
+  for (const l of [lCopiar, lUsar]) if (l) l.dataset.soaqui = 1;
+  painel('Opções', lista(liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, estado.windows ? liga('Joystick vira mouse nos sites', 'mouseJoystick') : null, liga('Descanso de tela depois de 10 minutos', 'descanso'), linha('Ver o descanso de tela agora', () => { fecharPaineis(false); descansar(); }), tela, lContas, lCopiar, lUsar),
     estado.atalhoOk ? null : el('p', { textContent: 'O atalho Ctrl + Alt + H não pôde ser ligado neste computador. Volte para cá pelo celular, pelo joystick ou abrindo o launcher de novo.' })).dataset.celular = 1;
 }
 
@@ -395,7 +374,7 @@ function relogioDescanso() {
   $('#dataDescanso').textContent = $('#data').textContent;
   if (r.dataset.h === h) return;
   if (r.children.length !== h.length) r.replaceChildren(...[...h].map(c => el('span', { className: c === ':' ? 'pontos' : '' }, el('b', { textContent: c }))));
-  else [...h].forEach((c, i) => {
+  else[...h].forEach((c, i) => {
     const s = r.children[i], velho = s.lastChild;
     if (velho.textContent === c) return;
     velho.className = 'sai';
@@ -412,42 +391,27 @@ function descansar() {
 }
 function verDescanso() {
   if (descansando) relogioDescanso();
-  else if (config?.descanso && !pilha.length && !movendo && !ajuste && Date.now() - ultimoUso > PARADO) descansar();
+  else if (config?.descanso && !pilha.length && !movendo && Date.now() - ultimoUso > PARADO) descansar();
 }
 setInterval(verDescanso, 1000);
 
-/* ---------- Modo simples ---------- */
-// F2 abre os ajustes para quem cuida do computador; as outras pessoas só veem os blocos e o código.
-function ajustar(liga) {
-  ajuste = liga; desenhar(); dicas();
-  if (liga) avisar('Ajustes abertos. Aperte F2 de novo para voltar à tela simples.');
-}
-$('#bPronto').onclick = () => ajustar(false);
+/* ---------- QR Code no canto da tela ---------- */
 const REDE_PUBLICA = 'Para o celular conectar, marque esta rede como Privada: Configurações do Windows, Rede e Internet, Propriedades.';
 let qrAtual = null;
 async function atualizarQr() {
-  if (estado.modo !== 'simples') return;
   const i = await chamar('celular').catch(() => ({}));
-  if (i.qr !== qrAtual || !$('#quadroQr').childNodes.length) {
+  const box = $('#qrCanto'), st = $('#qrCantoStatus');
+  if (i.ligado && i.qr) {
+    if (i.qr !== qrAtual || !box.querySelector('img').getAttribute('src')) box.querySelector('img').src = i.qr;
     qrAtual = i.qr;
-    $('#quadroQr').replaceChildren(i.qr ? el('img', { src: i.qr, alt: 'Código para usar o celular como controle' }) : i.rede === false ? 'Esperando a internet deste computador…' : 'Preparando o código…');
+    st.textContent = i.conectados ? 'Celular conectado' : 'Aponte a câmera';
+    st.className = i.conectados ? 'ok' : '';
+    box.hidden = false;
+  } else {
+    box.hidden = true;
   }
-  $('#passoWifi').textContent = config.wifi ? `Ligue o celular no Wi-Fi ${config.wifi}` : 'Ligue o celular no Wi-Fi daqui';
-  $('#situacao').textContent = i.conectados ? 'Celular conectado' : i.redePublica ? REDE_PUBLICA : '';
-  $('#situacao').className = i.conectados ? 'ok' : '';
 }
-function escolherModo() {
-  return new Promise(ok => {
-    const op = (m, t, d) => el('button', { className: 'f', onclick: async () => {
-      try { await chamar('primeiroModo', m); } catch { return avisar('Não consegui salvar o modo. Tente de novo.'); }
-      escolhendo.remove(); escolhendo = null; pilha = []; ok(m);
-    } }, el('strong', { textContent: t }), el('span', { textContent: d }));
-    escolhendo = el('div', { id: 'escolha' }, el('h1', { textContent: 'Como este computador vai ser usado?' }),
-      el('div', {}, op('padrao', 'Padrão', 'Todas as funções à vista: adicionar sites, editar blocos, opções e controle pelo celular.'), op('simples', 'Simples', 'Para outras pessoas usarem. Blocos grandes e o código do celular sempre na tela, sem botões de ajuste.')),
-      el('p', { textContent: 'O computador vai abrir sempre no modo escolhido. Você pode trocar depois em Opções.' }));
-    document.body.insertBefore(escolhendo, $('#aviso')); pilha = [escolhendo]; escolhendo.querySelector('.f').focus(); dicas();
-  });
-}
+$('#qrCanto').onclick = () => telaCelular();
 
 /* ---------- Celular ---------- */
 let painelCelular = null;
@@ -458,6 +422,7 @@ async function telaCelular() {
     let i;
     try { i = await chamar('celular', acao); }
     catch { corpo.replaceChildren(el('p', { textContent: 'Não consegui ligar o controle. Feche e abra o launcher e tente de novo.' })); return; }
+    if (acao) atualizarQr();
     if (!i.ligado) {
       const b = linha('Ligar o controle pelo celular', () => mostrar('ligar'));
       corpo.replaceChildren(el('p', { textContent: 'O celular vira controle remoto do launcher e dos sites abertos nele. Não precisa instalar nada.' }), lista(b));
@@ -531,7 +496,6 @@ addEventListener('keydown', e => {
   if (acordar()) return e.preventDefault();
   if (SO_TV.test(e.key)) usar('tv'); else if (!(COMUNS.test(e.key) && dispositivo === 'tv')) usar('teclado');
   const digitando = e.target.matches('input');
-  if (e.key === 'F2' && estado?.modo === 'simples' && !pilha.length && !movendo) { e.preventDefault(); return ajustar(!ajuste); }
   if (e.key.startsWith('Arrow')) {
     if (digitando && /Left|Right/.test(e.key)) return;
     e.preventDefault(); andar(e.key);
@@ -560,7 +524,7 @@ addEventListener('mousemove', async e => {
   if (Math.abs(e.movementX) + Math.abs(e.movementY) < 3 || (descansando && Date.now() - comecou < 1200)) return;
   acordar();
   const agora = Date.now();
-  if (agora - mexeu > 400) { mexeu = agora; if (!await chamar('usandoCelular').catch(() => false)) usar('mouse'); else usar('celular'); chamar('aqui').catch(() => {}); }
+  if (agora - mexeu > 400) { mexeu = agora; if (!await chamar('usandoCelular').catch(() => false)) usar('mouse'); else usar('celular'); chamar('aqui').catch(() => { }); }
   const b = e.target.closest?.('.bloco');
   if (b && b !== document.activeElement && !movendo && !pilha.length) b.focus({ preventScroll: true });
 });
@@ -570,16 +534,15 @@ addEventListener('focus', () => { if (estado && !document.activeElement?.matches
 /* Celular (e a tecla voltar de alguns controles de TV) */
 // O celular usa a tela inicial, Celular, Opções e Sair. Adicionar, editar e o que mexe no computador ficam para quem está nele.
 const SO_AQUI = 'Isso só dá para mudar no computador.';
-const simplesNoCelular = () => estado?.modo === 'simples'; // vale mesmo com os ajustes (F2) abertos no computador
+const simplesNoCelular = () => false;
 let peloCelular = false; // o clique que está acontecendo veio do celular
 const clicarPeloCelular = e => { peloCelular = true; try { e.click(); } finally { peloCelular = false; } };
 tv.aoComando(c => {
   if (c.startsWith('abriu-')) { siteAberto = { 'abriu-interno': 'interno', 'abriu-externo': 'externo' }[c] || false; acordar(); return; }
-  if (c === 'limpar') { if (!escolhendo && !movendo) fecharPaineis(false); return; }
+  if (c === 'limpar') { if (!movendo) fecharPaineis(false); return; }
   if (acordar() && c !== 'celular') return;
   if (c === 'voltar-tv') { usar('tv'); return voltar(); }
   usar('celular');
-  if (escolhendo) return;
   const seta = { cima: 'ArrowUp', baixo: 'ArrowDown', esquerda: 'ArrowLeft', direita: 'ArrowRight' }[c], atual = document.activeElement;
   if (pilha.length) {
     const p = pilha.at(-1);
@@ -617,7 +580,7 @@ function lerControles() {
   }
   if (!combo) seguro = 0;
   else if (!seguro) seguro = agora;
-  else if (seguro > 0 && agora - seguro > 1000) { seguro = -1; siteAberto = false; usar('joystick'); chamar('voltarAoLauncher').catch(() => {}); }
+  else if (seguro > 0 && agora - seguro > 1000) { seguro = -1; siteAberto = false; usar('joystick'); chamar('voltarAoLauncher').catch(() => { }); }
   const novo = k => b[k] && !antes[k];
   if (document.hasFocus() && Object.keys(b).some(k => b[k])) { if (acordar()) { antes = b; for (const k in b) repete[k] = agora + 500; return; } }
   if (document.hasFocus() && !combo) {
@@ -632,7 +595,7 @@ function lerControles() {
     let k = null;
     for (const [b1, t] of [['ArrowUp', 'cima'], ['ArrowDown', 'baixo'], ['ArrowLeft', 'esquerda'], ['ArrowRight', 'direita']]) if (novo(b1) || (b[b1] && agora > repete[b1])) { repete[b1] = agora + (novo(b1) ? 380 : 160); k = t; }
     if (novo('ok')) k = 'ok'; if (novo('voltar')) k = 'voltar'; if (novo('editar')) k = 'telacheia'; if (novo('enter')) k = 'play';
-    if (k) chamar('navSite', k).catch(() => {});
+    if (k) chamar('navSite', k).catch(() => { });
   } else if (siteAberto && !combo) {
     // Só vale para sites abertos por aqui: dentro de um jogo o joystick continua sendo do jogo.
     const m = {};
@@ -641,7 +604,7 @@ function lerControles() {
     if (X || Y) { m.x = X; m.y = Y; } if (R) m.r = R;
     if (!!b.ok !== !!antes.ok) m.b = b.ok ? 1 : 0;
     for (const [k, t] of [['voltar', 'voltar'], ['editar', 'telacheia'], ['enter', 'enter'], ['dCima', 'cima'], ['dBaixo', 'baixo'], ['dEsq', 'esquerda'], ['dDir', 'direita']]) if (novo(k)) m.k = t;
-    if (Object.keys(m).length) chamar('joystick', m).then(v => { if (!v) siteAberto = false; }).catch(() => {});
+    if (Object.keys(m).length) chamar('joystick', m).then(v => { if (!v) siteAberto = false; }).catch(() => { });
   }
   antes = b;
 }
@@ -651,9 +614,9 @@ setInterval(lerControles, 16);
 (async () => {
   relogio(); setInterval(relogio, 1000);
   estado = await chamar('estado'); config = estado.config;
-  if (!estado.modo) { usar('teclado'); estado.modo = await escolherModo(); config.modo = estado.modo; }
+  estado.modo = config.modo = 'padrao';
   usar('teclado'); desenhar(); dicas();
-  if (estado.modo === 'simples') { atualizarQr(); setInterval(atualizarQr, 4000); }
+  atualizarQr(); setInterval(atualizarQr, 4000);
   const novos = await chamar('sugerir').catch(() => []);
   config.padroes = 1;
   if (novos.length) { config.itens.push(...novos); await gravar(); }

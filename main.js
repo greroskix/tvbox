@@ -30,8 +30,8 @@ const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, 
 let win, config, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
 
 const PADRAO = {
-  versao: 8, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true,
-  celular: false, chave: '', padroes: 0,
+  versao: 9, sons: true, iniciarComSistema: true, modo: 'padrao', wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true,
+  celular: true, chave: '', padroes: 0,
 itens: []
 };
 const CATEGORIAS = ['abertos', 'streaming'];
@@ -85,16 +85,10 @@ function carregar() {
     const cat = categoriaDe(i);
     if (cat) i.categoria = cat;
   }
-  config.versao = 8;
-  // O instalador do Windows grava aqui o modo escolhido; vale uma vez por instalação.
-  const escolha = path.join(path.dirname(process.execPath), 'modo.txt');
-  if (WIN && fs.existsSync(escolha)) {
-    const carimbo = fs.statSync(escolha).mtimeMs, m = fs.readFileSync(escolha, 'utf8').trim();
-    if (config.carimboModo !== carimbo && MODOS.includes(m)) { config.modo = m; config.carimboModo = carimbo; }
-  }
-  if (!MODOS.includes(config.modo)) config.modo = null;
-  modoAtual = config.modo; // trocar o modo só vale na próxima abertura
-  if (modoAtual === 'simples') config.chave = celular.novaChave(); // QR novo a cada abertura: quem usou ontem não controla hoje
+  if (lido.versao && lido.versao < 9) config.celular = true;
+  config.versao = 9;
+  config.modo = 'padrao';
+  modoAtual = 'padrao';
   if (!config.chave) config.chave = celular.novaChave();
 }
 function salvar() {
@@ -552,7 +546,7 @@ app.whenReady().then(async () => {
   if (!WIN && process.env.XDG_SESSION_TYPE === 'wayland') atalhoOk = await sistema.atalhoGnome(executavel());
   else atalhoOk = globalShortcut.register('Control+Alt+H', voltarAoLauncher);
   iniciarJunto(config.iniciarComSistema);
-  if (config.celular || modoAtual === 'simples') ligarCelular().catch(e => registrar('celular', e));
+  if (config.celular) ligarCelular().catch(e => registrar('celular', e));
   criarJanela();
   // Ao ligar o computador, outros programas abrem por cima; volta para a frente uma vez.
   if (process.argv.includes('--inicio')) setTimeout(() => { if (!abriuAlgo && win && !win.isFocused()) voltarAoLauncher(); }, 8000);

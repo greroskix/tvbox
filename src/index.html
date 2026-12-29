@@ -1,28 +1,33 @@
 <!doctype html>
 <html lang="pt-BR">
+
 <head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>My TvBox</title>
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>My TvBox</title>
+  <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
 <div id="fundo" aria-hidden="true"></div>
 <main id="inicio">
   <header>
     <p id="relogio"><time id="hora"></time><span id="data"></span></p>
     <nav>
-      <button class="f botao" id="bPronto" hidden>Concluir ajustes</button>
       <button class="f botao" id="bCelular">Celular</button>
       <button class="f botao" id="bOpcoes">Opções</button>
       <button class="f botao" id="bSair">Sair</button>
     </nav>
   </header>
-  <section id="facil" hidden>
-    <div><h1>O que você quer abrir?</h1><div id="grade"></div></div>
-    <aside id="cartao"><h2>Use o celular como controle</h2><div id="quadroQr"></div><ol><li id="passoWifi"></li><li>Aponte a câmera do celular para o código</li><li>Toque no link que aparecer</li></ol><p id="situacao" role="status"></p></aside>
+  <section id="destaque" aria-live="polite">
+    <div id="logo"></div>
+    <div id="destaqueTexto"><h1 id="nome"></h1><p id="sobre"></p></div>
+    <aside id="qrCanto" hidden title="Abrir opções do celular">
+      <img alt="QR Code para usar o celular como controle">
+      <div><strong>Celular</strong><span id="qrCantoStatus">Aponte a câmera</span></div>
+    </aside>
   </section>
-  <section id="destaque" aria-live="polite"><div id="logo"></div><div><h1 id="nome"></h1><p id="sobre"></p></div></section>
   <h2>Canais abertos</h2>
   <section class="trilho" id="abertos" aria-label="Canais abertos"></section>
   <h2>Serviços de streaming</h2>
@@ -40,4 +45,5 @@
 <div id="ligar"><i></i></div>
 <script src="app.js"></script>
 </body>
+
 </html>
