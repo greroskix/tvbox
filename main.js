@@ -30,16 +30,15 @@ const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, 
 let win, config, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
 
 const PADRAO = {
-  versao: 9, sons: true, iniciarComSistema: true, modo: 'padrao', wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true,
+  versao: 10, sons: true, iniciarComSistema: true, modo: 'padrao', wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true,
   celular: true, chave: '', padroes: 0,
 itens: []
 };
 const CATEGORIAS = ['abertos', 'streaming'];
-// O que já vem na tela inicial, nesta ordem. Usa sempre o site, porque nele as setas do controle funcionam.
-// Globoplay, HBO Max, Netflix, Prime e Disney+ usam vídeo protegido, que só toca em um navegador completo.
+// O que já vem na tela inicial, nesta ordem. Todos abrem no navegador padrão do usuário.
 const PADROES = [
   { nome: 'Globo ao vivo', alvo: 'https://globoplay.globo.com/tv-globo/ao-vivo/6120663/', navegador: 'padrao', cheia: true, categoria: 'abertos' },
-  { nome: 'SBT ao vivo', alvo: 'https://www.youtube.com/@sbt/live', navegador: 'interno', cheia: false, categoria: 'abertos' },
+  { nome: 'SBT ao vivo', alvo: 'https://www.youtube.com/@sbt/live', navegador: 'padrao', cheia: true, categoria: 'abertos' },
   { nome: 'Netflix', programa: /^netflix$/i, alvo: 'https://www.netflix.com/', navegador: 'padrao', cheia: true, categoria: 'streaming' },
   { nome: 'Amazon Prime', programa: /^(amazon )?prime video( for windows| para windows)?$/i, alvo: 'https://www.primevideo.com/', navegador: 'padrao', cheia: true, categoria: 'streaming' },
   { nome: 'HBO Max', programa: /^(hbo )?max$/i, alvo: 'https://www.hbomax.com/', navegador: 'padrao', cheia: true, categoria: 'streaming' },
@@ -86,7 +85,8 @@ function carregar() {
     if (cat) i.categoria = cat;
   }
   if (lido.versao && lido.versao < 9) config.celular = true;
-  config.versao = 9;
+  if (lido.versao && lido.versao < 10) for (const i of config.itens) if (i.tipo === 'site') { i.navegador = 'padrao'; i.cheia = true; }
+  config.versao = 10;
   config.modo = 'padrao';
   modoAtual = 'padrao';
   if (!config.chave) config.chave = celular.novaChave();
@@ -242,7 +242,10 @@ async function abrirSite(item) {
   }
   const todos = sistema.navegadores(), env = sistema.ambiente?.();
   if (item.cheia) {
-    const n = todos.find(x => x.id === item.navegador) || todos.find(x => x.id !== 'firefox') || todos[0];
+    const idPadrao = item.navegador === 'padrao' && sistema.navegadorPadrao ? await sistema.navegadorPadrao() : null;
+    const n = item.navegador === 'padrao'
+      ? (idPadrao ? todos.find(x => x.id === idPadrao) : null)
+      : todos.find(x => x.id === item.navegador);
     if (n) {
       fecharSite(); await fechandoPerfil;
       fs.mkdirSync(n.perfil, { recursive: true });
@@ -267,7 +270,7 @@ async function abrirSite(item) {
       return;
     }
   }
-  const n = todos.find(x => x.id === item.navegador);
+  const n = item.navegador === 'padrao' ? null : todos.find(x => x.id === item.navegador);
   if (n) await iniciar(n.exe, ['--new-window', url.href], env); else await shell.openExternal(url.href);
   noSite = true;
 }
@@ -321,7 +324,7 @@ function energia(acao) {
 
 /* ---------- Controle pelo celular ---------- */
 const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
-const LAUNCHER = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar']; // adicionar, editar e desligar o PC: só no computador
+const LAUNCHER = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'editar'];
 const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia', 'proximo', 'anterior', 'curtir', 'comentarios', 'pular', 'avancar10', 'voltar10', 'aleatorio', 'repetir', 'abertura', 'episodio', 'legendas', 'aovivo'];
 const SISTEMA = ['volmais', 'volmenos', 'mudo']; // únicas teclas que o celular manda para fora do launcher
 const navegar = c => win?.webContents.send('comando', c);
@@ -402,12 +405,16 @@ function iniciarJunto(liga) {
   else sistema.iniciarJunto(liga, executavel() + ' --inicio');
 }
 
-rota('estado', () => ({
-  config: { ...config, chave: undefined }, modo: modoAtual, atalhoOk, windows: WIN,
-  navegadores: sistema.navegadores().map(({ id, nome }) => ({ id, nome })),
-  telas: screen.getAllDisplays().map((d, i) => ({ id: d.id, nome: `${i + 1}: ${d.label || 'Tela'} (${Math.round(d.size.width * d.scaleFactor)}×${Math.round(d.size.height * d.scaleFactor)})` })),
-  telaAtual: telaEscolhida().id
-}));
+rota('estado', async () => {
+  const navegadorPadrao = sistema.navegadorPadrao ? await sistema.navegadorPadrao() : null;
+  return {
+    config: { ...config, chave: undefined }, modo: modoAtual, atalhoOk, windows: WIN,
+    navegadorPadrao,
+    navegadores: sistema.navegadores().map(({ id, nome }) => ({ id, nome })),
+    telas: screen.getAllDisplays().map((d, i) => ({ id: d.id, nome: `${i + 1}: ${d.label || 'Tela'} (${Math.round(d.size.width * d.scaleFactor)}×${Math.round(d.size.height * d.scaleFactor)})` })),
+    telaAtual: telaEscolhida().id
+  };
+});
 rota('salvarItens', itens => { config.itens = limparItens(itens); salvar(); return config.itens.map(i => i.uid); });
 rota('sugerir', async () => {
   if (config.padroes >= 2) return [];

@@ -33,6 +33,24 @@ module.exports = ({ pasta, dados, iniciar }) => {
       const e = await shell.openPath(item.alvo);
       if (e) throw new Error(e);
     },
+    // Descobre qual navegador está definido como padrão no Windows para links https://.
+    navegadorPadrao: () => new Promise(ok => {
+      execFile(sys('reg.exe'), ['query', 'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice', '/v', 'ProgId'], { windowsHide: true, timeout: 5000 }, (e, out) => {
+        if (e || !out) return ok(null);
+        const m = /ProgId\s+REG_SZ\s+(\S+)/i.exec(out)?.[1] || '';
+        const mapa = [
+          [/^ChromeHTML/i, 'chrome'],
+          [/^MSEdgeHTM/i, 'edge'],
+          [/^BraveHTML/i, 'brave'],
+          [/^VivaldiHTM/i, 'vivaldi'],
+          [/^OperaGXStable/i, 'operagx'],
+          [/^OperaStable/i, 'opera'],
+          [/^FirefoxURL/i, 'firefox']
+        ];
+        const achado = mapa.find(([re]) => re.test(m));
+        ok(achado ? achado[1] : null);
+      });
+    }),
     navegadores() {
       const bases = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean);
       return [

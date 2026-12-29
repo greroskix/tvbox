@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const camada = $('#camada'), inicio = $('#inicio'), trilhos = { abertos: $('#abertos'), streaming: $('#streaming') };
-let config, estado, movendo = null, dispositivo = 'teclado', joyTipo = 'xbox', pilha = [], ultimoUid = null, abrindo = 0;
+let config, estado, movendo = null, dispositivo = 'celular', joyTipo = 'xbox', pilha = [], ultimoUid = null, abrindo = 0;
 const simples = () => false;
 const infoIcones = new Map(); // uid -> {src, rgb, cheia}
 const CATEGORIAS = [['abertos', 'Canais abertos'], ['streaming', 'Serviços de streaming']];
@@ -162,11 +162,27 @@ async function abrir(item) {
   try { siteAberto = await chamar('abrir', item) || false; }
   catch { avisar(`${item.nome} não abriu. ${item.tipo === 'site' ? 'Confira o link e o navegador em Editar bloco.' : 'Ele pode ter sido desinstalado ou mudado de lugar.'}`); }
 }
+const DESCRICOES = [
+  [/globo.*ao vivo|globoplay\.globo\.com\/tv-globo\/ao-vivo/i, 'TV aberta da Globo ao vivo pelo Globoplay'],
+  [/@sbt\/live|\bsbt\b/i, 'TV aberta do SBT ao vivo'],
+  [/netflix/i, 'Filmes, séries e documentários'],
+  [/primevideo|amazon prime|prime video/i, 'Filmes, séries e produções originais'],
+  [/hbomax|hbo\s*max/i, 'Filmes e séries da HBO, Warner e mais'],
+  [/disneyplus|disney\s*(\+|plus)/i, 'Disney, Pixar, Marvel, Star Wars e Nat Geo'],
+  [/globoplay/i, 'Novelas, séries e canais ao vivo'],
+  [/youtube/i, 'Vídeos, músicas e transmissões ao vivo'],
+  [/spotify/i, 'Músicas e podcasts'],
+  [/twitch/i, 'Transmissões e lives']
+];
 function descricao(item) {
-  if (item.tipo !== 'site') return 'Programa deste computador';
-  if (item.navegador === 'interno') return new URL(item.alvo).hostname.replace(/^www\./, '');
-  const n = estado.navegadores.find(x => x.id === item.navegador)?.nome || (item.cheia ? estado.navegadores[0]?.nome : 'navegador padrão') || 'navegador padrão';
-  return `${new URL(item.alvo).hostname.replace(/^www\./, '')}, no ${n}${item.cheia ? ' em tela cheia' : ''}`;
+  if (item.descricao) return item.descricao;
+  const texto = `${item.nome || ''} ${item.alvo || ''}`;
+  const achada = DESCRICOES.find(([re]) => re.test(texto));
+  if (achada) return achada[1];
+  const g = grupo(item);
+  if (g === 'abertos') return 'Canal de TV aberta';
+  if (g === 'streaming') return 'Serviço de streaming';
+  return 'Atalho da TV Box';
 }
 // Mostra o app em foco no destaque e troca a luz do fundo.
 let chaveFundo = '';
@@ -201,12 +217,13 @@ const BOTOES = {
   teclado: { ok: 'Enter', editar: 'M', voltar: 'Esc', casa: estado => estado.atalhoOk ? 'Ctrl + Alt + H' : null, setas: 'Setas' },
   mouse: { ok: 'Clique', editar: 'Botão direito', voltar: 'Clique fora', casa: estado => estado.atalhoOk ? 'Ctrl + Alt + H' : null, setas: 'Setas' },
   tv: { ok: 'OK', editar: 'Segure OK', voltar: 'Voltar', casa: () => null, setas: 'Setas' },
-  celular: { ok: 'OK', editar: null, voltar: 'Voltar', casa: () => estado.modo === 'simples' ? 'Tela inicial' : 'Início', setas: 'Setas' },
+  celular: { ok: 'OK', editar: 'Editar', voltar: 'Voltar', casa: () => 'Início', setas: 'Setas' },
   xbox: { ok: 'A', editar: 'Y', voltar: 'B', casa: () => 'Segure os 2 botões do meio', setas: 'Direcional' },
   play: { ok: '✕', editar: '△', voltar: '○', casa: () => 'Segure Create e Options', setas: 'Direcional' }
 };
 function usar(d) {
-  if (config?.dicas && config.dicas !== 'auto') d = config.dicas;
+  // Foco 100% no controle: as dicas na tela mostram sempre os botões do controle.
+  d = config?.dicas && config.dicas !== 'auto' ? config.dicas : 'celular';
   if (d === 'joystick') d = joyTipo;
   if (d !== dispositivo) { dispositivo = d; dicas(); }
 }
@@ -214,8 +231,7 @@ function dicas() {
   const b = BOTOES[dispositivo], casa = b.casa(estado);
   const t = movendo ? [[b.setas, 'Mudar de lugar'], [b.ok, 'Pronto']]
     : pilha.length ? [[b.ok, 'Escolher'], [b.voltar, 'Voltar']]
-      : simples() ? [[b.ok, 'Abrir'], casa ? [casa, 'Voltar para esta tela'] : null].filter(Boolean)
-        : [[b.ok, 'Abrir'], b.editar && [b.editar, 'Editar bloco'], casa ? [casa, 'Voltar para cá de outro app'] : null].filter(Boolean);
+      : [[b.ok, 'Abrir'], b.editar && [b.editar, 'Editar bloco'], casa ? [casa, 'Voltar para cá'] : null].filter(Boolean);
   $('#dicas').replaceChildren(...t.map(([k, v]) => el('span', {}, el('kbd', { textContent: k, className: k.length === 1 && dispositivo !== 'teclado' ? 'bola' : '' }), v)));
 }
 
@@ -307,7 +323,7 @@ function menuItem(item) {
     item.icone ? linha('Voltar à imagem original', async () => { item.icone = null; gravar(); infoIcones.delete(item.uid); fecharPaineis(true, item.uid); }) : null,
     linha('Tirar da tela inicial', () => {
       config.itens = config.itens.filter(i => i !== item); gravar(); fecharPaineis(); avisar(`${item.nome} saiu da tela inicial. ${item.tipo === 'site' ? '' : 'O programa continua instalado.'}`);
-    }, { perigo: true })));
+    }, { perigo: true }))).dataset.celular = 1;
 }
 function mover(dir) {
   if (dir === 'ArrowUp' || dir === 'ArrowDown') return;
@@ -555,7 +571,9 @@ tv.aoComando(c => {
     else if (c === 'ok') return !atual.matches('.f') ? p.querySelector('.f')?.focus() : atual.dataset.soaqui ? avisar(SO_AQUI) : clicarPeloCelular(atual);
     else return;
   }
-  if (movendo || c === 'celular') return;
+  if (movendo) { if (seta) return mover(seta); if (c === 'ok' || c === 'voltar') return fimMover(); return; }
+  if (c === 'celular') return;
+  if (c === 'editar') { const i = itemDe(atual); if (i) menuItem(i); return; }
   if (c === 'opcoes') { if (!simplesNoCelular()) { peloCelular = true; telaOpcoes(); peloCelular = false; } return; }
   if (!itemDe(atual) && (simplesNoCelular() || !atual.closest('header') || !atual.matches('.f'))) { const b = [...inicio.querySelectorAll('.bloco[data-uid]:not([data-uid=undefined])')].at(atual.matches('.mais') ? -1 : 0); if (b) { b.focus({ preventScroll: true }); revelar(b); } return; }
   if (seta) andar(seta, true); else if (c === 'ok') itemDe(atual) ? abrir(itemDe(atual)) : clicarPeloCelular(atual);
@@ -615,7 +633,7 @@ setInterval(lerControles, 16);
   relogio(); setInterval(relogio, 1000);
   estado = await chamar('estado'); config = estado.config;
   estado.modo = config.modo = 'padrao';
-  usar('teclado'); desenhar(); dicas();
+  usar('celular'); desenhar(); dicas();
   atualizarQr(); setInterval(atualizarQr, 4000);
   const novos = await chamar('sugerir').catch(() => []);
   config.padroes = 1;

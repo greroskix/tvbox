@@ -39,6 +39,7 @@ function conectar() {
       estado({ launcher: 'Conectado à tela inicial', site: 'Conectado ao site', programa: 'Programa aberto. As setas voltam à tela inicial.', navegador: 'Aberto no navegador. Toque em Início para sair.' }[lugar]);
       $('#texto').disabled = $('#falar').disabled = !m.escreve; $('#escrever').hidden = !m.escreve; $('#menu').hidden = !m.menu;
       $('[data-k=play]').disabled = lugar === 'launcher';
+      $('#bEditar').hidden = lugar !== 'launcher';
       for (const b of document.querySelectorAll('#disco button, [data-k=voltar]')) b.disabled = lugar === 'navegador';
     }
     if (Array.isArray(m.programas)) listarProgramas(m.programas);
