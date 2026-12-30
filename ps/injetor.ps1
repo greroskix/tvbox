@@ -1,5 +1,4 @@
-# Recebe comandos do controle do celular/joystick pela entrada padrao e
-# repassa ao Windows como mouse e teclado.
+# Recebe comandos seguros de mouse e teclado pela entrada padrao e os repassa ao Windows.
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;

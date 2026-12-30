@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 let chave = location.hash.slice(1);
 try { if (chave) localStorage.chave = chave; else chave = localStorage.chave || ''; } catch { /* navegação privada */ }
 
-let ws, tentar, recusado = false, lugar = '', simples = false;
+let ws, tentar, recusado = false, lugar = '', simples = false, mouseGlobal = false;
 const estado = (t, ruim) => { $('#estado').textContent = t; $('#estado').classList.toggle('ruim', !!ruim); };
 /* Mensagens criptografadas com a chave do QR Code. A chave em si nunca passa pela rede. */
 const cofre = nacl.hash(new TextEncoder().encode('minha-tv-box:' + chave)).subarray(0, 32);
@@ -36,10 +36,15 @@ function conectar() {
     if ('simples' in m) { simples = m.simples; document.body.classList.toggle('simples', simples); $('[data-k=inicio]').textContent = simples ? 'Tela inicial' : 'Início'; }
     if (m.lugar) {
       lugar = m.lugar;
+      mouseGlobal = m.mouseGlobal === true;
       estado({ launcher: 'Conectado à tela inicial', site: 'Conectado ao site', programa: 'Programa aberto. As setas voltam à tela inicial.', navegador: 'Aberto no navegador. Toque em Início para sair.' }[lugar]);
       $('#texto').disabled = $('#falar').disabled = !m.escreve; $('#escrever').hidden = !m.escreve; $('#menu').hidden = !m.menu;
       $('[data-k=play]').disabled = lugar === 'launcher';
       $('#bEditar').hidden = lugar !== 'launcher';
+      $('#bPesquisar').hidden = lugar !== 'site';
+      $('#cliqueEsq').disabled = $('#cliqueDir').disabled = !vivo || !mouseGlobal;
+      $('#touchpad').setAttribute('aria-disabled', !vivo || !mouseGlobal);
+      $('#mouseStatus').textContent = mouseGlobal ? 'Move o ponteiro em qualquer tela do computador.' : 'O touchpad global está disponível no Windows.';
       for (const b of document.querySelectorAll('#disco button, [data-k=voltar]')) b.disabled = lugar === 'navegador';
     }
     if (Array.isArray(m.programas)) listarProgramas(m.programas);
@@ -49,14 +54,14 @@ function conectar() {
     if (Array.isArray(m.botoes)) for (const f of document.querySelectorAll('[data-extras]')) { for (const b of f.children) b.hidden = !m.botoes.includes(b.dataset.k); f.hidden = [...f.children].every(b => b.hidden); }
     if ('pular' in m) $('#pular').hidden = !m.pular;
     if ('senha' in m) modoSenha(m.senha);
-    if (m.digitar) { $('#texto').focus(); estado('Escreva ou fale, e toque em Enviar'); }
+    if (m.digitar) { aba('mouse'); $('#texto').focus(); estado('Escreva ou fale, e toque em Enviar'); }
   };
   ws.onclose = e => {
     vivo = false;
     if (e.code === 4001) { recusado = true; return estado('Este código não vale mais. Leia o novo na tela do computador.', true); }
     if (e.code === 4002) despedida = e.reason;
     aba(false); $('#menu').hidden = $('#escrever').hidden = true;
-    for (const b of document.querySelectorAll('#disco button, footer button')) b.disabled = true;
+    for (const b of document.querySelectorAll('#disco button, footer button, #cliqueEsq, #cliqueDir')) b.disabled = true;
     // Launcher fechado ou minimizado: desconectado de propósito. Volta sozinho quando ele for aberto no computador.
     if (despedida) { estado(despedida === 'minimizado' ? 'Launcher minimizado. O celular foi desconectado.' : 'Launcher fechado. O celular foi desconectado.'); tentar = setTimeout(conectar, 4000); return; }
     estado('Sem conexão. Confira se está no mesmo Wi-Fi e se o launcher está aberto.', true);
@@ -67,10 +72,11 @@ addEventListener('visibilitychange', () => { if (!document.hidden && !recusado) 
 
 /* Aba Programas: tocar no logo já abre na TV. */
 function aba(p) {
-  $('#programas').hidden = !p; $('#setas').hidden = $('#botoes').hidden = p;
-  $('#aProgramas').setAttribute('aria-selected', p); $('#aSetas').setAttribute('aria-selected', !p);
+  const mouse = p === 'mouse', programas = p === true || p === 'programas';
+  $('#programas').hidden = !programas; $('#setas').hidden = mouse || programas; $('#mouse').hidden = !mouse; $('#botoes').hidden = mouse || programas;
+  $('#aProgramas').setAttribute('aria-selected', programas); $('#aSetas').setAttribute('aria-selected', !mouse && !programas); $('#aMouse').setAttribute('aria-selected', mouse);
 }
-$('#aSetas').onclick = () => aba(false); $('#aProgramas').onclick = () => aba(true);
+$('#aSetas').onclick = () => aba(false); $('#aProgramas').onclick = () => aba('programas'); $('#aMouse').onclick = () => aba('mouse');
 function listarProgramas(l) {
   $('#programas').replaceChildren(...l.map(p => {
     const b = document.createElement('button'), n = document.createElement('span');
@@ -106,6 +112,31 @@ for (const b of document.querySelectorAll('[data-k]')) {
 }
 $('#ok').addEventListener('pointerdown', e => { e.preventDefault(); vibrar(12); enviar({ k: 'ok' }); });
 $('#ok').addEventListener('click', e => { if (e.detail === 0) enviar({ k: 'ok' }); });
+
+// O touchpad move o ponteiro real do Windows, em qualquer aplicativo.
+let arrastando = false, ultimoMov = 0, pontoAnterior = null, deltaX = 0, deltaY = 0;
+const pad = $('#touchpad');
+pad.addEventListener('pointerdown', e => {
+  if (!vivo || !mouseGlobal) return;
+  e.preventDefault(); arrastando = true; pontoAnterior = { x: e.clientX, y: e.clientY }; deltaX = deltaY = 0;
+  try { pad.setPointerCapture(e.pointerId); } catch { /* alguns navegadores móveis já capturam o toque */ }
+});
+function enviarMovimento() {
+  const dx = Math.max(-120, Math.min(120, Math.round(deltaX * 2.7))), dy = Math.max(-120, Math.min(120, Math.round(deltaY * 2.7)));
+  if (dx || dy) enviar({ mouse: { dx, dy, acao: 'mover' } });
+  deltaX = deltaY = 0; ultimoMov = Date.now();
+}
+pad.addEventListener('pointerup', () => { if (vivo && mouseGlobal && (deltaX || deltaY)) enviarMovimento(); arrastando = false; pontoAnterior = null; });
+pad.addEventListener('pointercancel', () => { if (vivo && mouseGlobal && (deltaX || deltaY)) enviarMovimento(); arrastando = false; pontoAnterior = null; });
+pad.addEventListener('pointermove', e => {
+  if (!arrastando || !vivo || !mouseGlobal || !pontoAnterior) return;
+  const now = Date.now(), dx = e.clientX - pontoAnterior.x, dy = e.clientY - pontoAnterior.y;
+  pontoAnterior = { x: e.clientX, y: e.clientY };
+  deltaX += dx; deltaY += dy;
+  if (now - ultimoMov >= 35 && (Math.abs(deltaX) >= 1 || Math.abs(deltaY) >= 1)) enviarMovimento();
+});
+$('#cliqueEsq').onclick = () => { if (vivo && mouseGlobal) enviar({ mouse: { acao: 'esquerdo' } }); };
+$('#cliqueDir').onclick = () => { if (vivo && mouseGlobal) enviar({ mouse: { acao: 'direito' } }); };
 
 /* Texto e voz. O navegador não libera o microfone numa página da rede de casa (sem https),
    então a voz usa o microfone do próprio teclado do celular. */

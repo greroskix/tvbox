@@ -27,31 +27,35 @@ const arqConfig = path.join(dados, 'config.json');
 const dirIcones = path.join(dados, 'icones');
 const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, dados, iniciar });
 
-let win, config, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
+let win, config, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0, mouseGlobal = false;
 
 const PADRAO = {
-  versao: 10, sons: true, iniciarComSistema: true, modo: 'padrao', wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true,
+  versao: 12, sons: true, iniciarComSistema: true, modo: 'padrao', wifi: '', tela: null, dicas: 'auto', descanso: true,
   celular: true, chave: '', padroes: 0,
 itens: []
 };
-const CATEGORIAS = ['abertos', 'streaming'];
+const CATEGORIAS = ['abertos', 'streaming', 'apps'];
 // O que já vem na tela inicial, nesta ordem. Todos abrem no navegador padrão do usuário.
 const PADROES = [
   { nome: 'Globo ao vivo', alvo: 'https://globoplay.globo.com/tv-globo/ao-vivo/6120663/', navegador: 'padrao', cheia: true, categoria: 'abertos' },
   { nome: 'SBT ao vivo', alvo: 'https://www.youtube.com/@sbt/live', navegador: 'padrao', cheia: true, categoria: 'abertos' },
   { nome: 'Netflix', programa: /^netflix$/i, alvo: 'https://www.netflix.com/', navegador: 'padrao', cheia: true, categoria: 'streaming' },
   { nome: 'Amazon Prime', programa: /^(amazon )?prime video( for windows| para windows)?$/i, alvo: 'https://www.primevideo.com/', navegador: 'padrao', cheia: true, categoria: 'streaming' },
+  { nome: 'Pluto TV', alvo: 'https://pluto.tv/', navegador: 'padrao', cheia: true, categoria: 'streaming' },
   { nome: 'HBO Max', programa: /^(hbo )?max$/i, alvo: 'https://www.hbomax.com/', navegador: 'padrao', cheia: true, categoria: 'streaming' },
-  { nome: 'Disney+', programa: /^disney(\+| plus)?$/i, alvo: 'https://www.disneyplus.com/', navegador: 'padrao', cheia: true, categoria: 'streaming' }
+  { nome: 'Disney+', programa: /^disney(\+| plus)?$/i, alvo: 'https://www.disneyplus.com/', navegador: 'padrao', cheia: true, categoria: 'streaming' },
+  { nome: 'YouTube', alvo: 'https://www.youtube.com/', navegador: 'padrao', cheia: true, categoria: 'apps' },
+  { nome: 'Spotify', alvo: 'https://open.spotify.com/', navegador: 'padrao', cheia: true, categoria: 'apps' }
 ];
 const categoriaDe = i => {
   if (CATEGORIAS.includes(i.categoria)) return i.categoria;
   const texto = `${i.nome || ''} ${i.alvo || ''}`;
   if (/globo.*ao vivo|globoplay\.globo\.com\/tv-globo\/ao-vivo|@sbt\/live|\bsbt\b/i.test(texto)) return 'abertos';
-  if (/(netflix|primevideo|hbomax|disneyplus)\./i.test(i.alvo || '') || /netflix|amazon prime|prime video|hbo\s*max|disney\s*(\+|plus)/i.test(i.nome || '')) return 'streaming';
+  if (/youtube\.com|open\.spotify\.com/i.test(i.alvo || '') || /youtube|spotify/i.test(i.nome || '')) return 'apps';
+  if (/(netflix|primevideo|hbomax|disneyplus|pluto\.tv)\./i.test(i.alvo || '') || /netflix|amazon prime|prime video|hbo\s*max|disney\s*(\+|plus)|pluto\s*tv/i.test(i.nome || '')) return 'streaming';
   return null;
 };
-const protegido = u => { try { return /(^|\.)(globoplay\.globo|open\.spotify|hbomax|netflix|primevideo|disneyplus)\.com$/.test(new URL(u).hostname); } catch { return false; } };
+const protegido = u => { try { return /(^|\.)(globoplay\.globo|open\.spotify|hbomax|netflix|primevideo|disneyplus|pluto)\.(com|tv)$/.test(new URL(u).hostname); } catch { return false; } };
 const MODOS = ['padrao', 'simples'];
 function registrar(onde, e) {
   const arq = path.join(dados, 'registro.txt');
@@ -80,13 +84,25 @@ function carregar() {
     else if (i.tipo === 'site' && protegido(i.alvo)) { if (i.navegador === 'interno') i.navegador = 'padrao'; i.cheia = true; }
   }
   delete config.celularAdiciona; // adicionar é só no computador
+  delete config.mouseJoystick;
   if (lido.versao && lido.versao < 8) for (const i of config.itens) {
     const cat = categoriaDe(i);
     if (cat) i.categoria = cat;
   }
   if (lido.versao && lido.versao < 9) config.celular = true;
   if (lido.versao && lido.versao < 10) for (const i of config.itens) if (i.tipo === 'site') { i.navegador = 'padrao'; i.cheia = true; }
-  config.versao = 10;
+  if ((lido.versao || 0) < 11) {
+    const novos = PADROES.filter(p => ['Pluto TV', 'YouTube', 'Spotify'].includes(p.nome));
+    for (const p of novos) {
+      if (config.itens.some(i => i.nome.toLowerCase() === p.nome.toLowerCase() || i.tipo === 'site' && i.alvo === p.alvo)) continue;
+      const item = { uid: crypto.randomUUID(), nome: p.nome, icone: null, tipo: 'site', alvo: p.alvo, navegador: p.navegador, cheia: p.cheia, categoria: p.categoria };
+      if (p.nome === 'Pluto TV') {
+        const max = config.itens.findIndex(i => /hbo\s*max/i.test(i.nome));
+        config.itens.splice(max < 0 ? config.itens.length : max, 0, item);
+      } else config.itens.push(item);
+    }
+  }
+  config.versao = 12;
   config.modo = 'padrao';
   modoAtual = 'padrao';
   if (!config.chave) config.chave = celular.novaChave();
@@ -281,7 +297,7 @@ async function abrirSite(item) {
   if (n) await iniciar(n.exe, ['--new-window', url.href], env); else await shell.openExternal(url.href);
   noSite = true;
 }
-// Devolve como o que abriu é controlado: 'interno' (setas), 'externo' (mouse pelo joystick) ou false (programa).
+// Devolve como o que abriu é controlado: site interno, navegador remoto ou programa.
 async function abrir(item) {
   abriuAlgo = true;
   if (comSite() || siteAberto) { fecharSite(); await fechandoPerfil; }
@@ -292,7 +308,6 @@ async function abrir(item) {
     if (jeito === 'cancelado') return false;
     if (jeito !== 'interno') irPara(item.tipo === 'site' ? 'navegador' : 'programa');
   } catch (e) { irPara('launcher'); throw e; }
-  if (WIN && noSite && config.mouseJoystick) injetor.ligar(pasta);
   return jeito;
 }
 function trazerLauncher() {
@@ -337,13 +352,11 @@ function energia(acao) {
 }
 
 /* ---------- Controle pelo celular ---------- */
-const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
 const LAUNCHER = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'editar'];
 const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia', 'proximo', 'anterior', 'curtir', 'comentarios', 'pular', 'avancar10', 'voltar10', 'aleatorio', 'repetir', 'abertura', 'episodio', 'legendas', 'aovivo'];
 const SISTEMA = ['volmais', 'volmenos', 'mudo']; // únicas teclas que o celular manda para fora do launcher
 const navegar = c => win?.webContents.send('comando', c);
-// Por segurança, o celular só mexe na tela do launcher e nos sites abertos dentro dele.
-// Não há mouse nem digitação no resto do computador, mesmo para quem tem o QR Code.
+// O touchpad do celular move o mouse do computador; texto continua limitado aos sites do launcher.
 async function receber(m) {
   ultimoCelular = Date.now();
   if (typeof m.t === 'string') {
@@ -351,9 +364,21 @@ async function receber(m) {
     if (lugar === 'site') return ativo().texto(t, true);
     return;
   }
+  if (m.mouse && mouseGlobal) {
+    if (m.mouse.acao === 'mover' && Number.isFinite(m.mouse.dx) && Number.isFinite(m.mouse.dy)) {
+      if (await injetor.ligar(pasta)) injetor.mover(Math.round(Math.max(-120, Math.min(120, m.mouse.dx))), Math.round(Math.max(-120, Math.min(120, m.mouse.dy))));
+    } else if (m.mouse.acao === 'esquerdo' || m.mouse.acao === 'direito') {
+      if (await injetor.ligar(pasta)) {
+        const botao = m.mouse.acao === 'direito' ? 'r' : 'l';
+        injetor.botao(botao, 1); setTimeout(() => injetor.botao(botao, 0), 45);
+      }
+    }
+    return;
+  }
   if (typeof m.abrir === 'string') return abrirPeloCelular(m.abrir);
   if (typeof m.k !== 'string') return;
   if (m.k === 'inicio') { voltarAoLauncher(); return navegar('celular'); }
+  if (lugar === 'site' && m.k === 'pesquisar') return ativo().comando('pesquisar');
   if (lugar === 'site' && SITE.includes(m.k)) return ativo().comando(m.k);
   if (lugar === 'site' && m.k === 'apagar') return ativo().apagar();
   if (lugar === 'launcher' && LAUNCHER.includes(m.k)) return navegar(m.k);
@@ -384,11 +409,11 @@ async function abrirPeloCelular(uid) {
   try { navegar({ interno: 'abriu-interno', externo: 'abriu-externo' }[await abrir(item)] || 'abriu-programa'); }
   catch (e) { registrar('abrir pelo celular', e); celular.avisar({ aviso: `${item.nome} não abriu.` }); }
 }
-const contarLugar = () => celular.avisar({ lugar, senha: lugar === 'site' && senhaNoSite, shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, botoes: lugar === 'site' ? videoNoSite.botoes || [] : [], simples: modoAtual === 'simples', escreve: lugar === 'site', menu: lugar === 'launcher' && modoAtual !== 'simples' });
+const contarLugar = () => celular.avisar({ lugar, mouseGlobal, senha: lugar === 'site' && senhaNoSite, shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, botoes: lugar === 'site' ? videoNoSite.botoes || [] : [], simples: modoAtual === 'simples', escreve: lugar === 'site', menu: lugar === 'launcher' && modoAtual !== 'simples' });
 async function ligarCelular() {
   await celular.ligar({ raiz: path.join(__dirname, 'src'), segredo: config.chave, receber,
     mudou: () => { win?.webContents.send('celulares', celular.conectados()); contarLugar(); mandarProgramas(); } });
-  injetor.ligar(pasta);
+  injetor.ligar(pasta).then(ok => { mouseGlobal = WIN && ok; contarLugar(); }).catch(() => { mouseGlobal = false; contarLugar(); });
 }
 
 /* ---------- Janela ---------- */
@@ -444,7 +469,7 @@ rota('sugerir', async () => {
 // O mouse passou pelo launcher: ele está à vista, então o controle volta a valer aqui.
 rota('aqui', () => { reaberta(); if (lugar !== 'launcher' && !comSite()) irPara('launcher'); });
 rota('salvarOpcao', (chave, valor) => {
-  if (!['sons', 'iniciarComSistema', 'tela', 'dicas', 'mouseJoystick', 'modo', 'wifi', 'descanso'].includes(chave)) throw new Error('Opção desconhecida');
+  if (!['sons', 'iniciarComSistema', 'tela', 'dicas', 'modo', 'wifi', 'descanso'].includes(chave)) throw new Error('Opção desconhecida');
   if (chave === 'modo' && !MODOS.includes(valor)) throw new Error('Modo desconhecido');
   if (chave === 'iniciarComSistema') iniciarJunto(valor);
   config[chave] = valor; salvar();
@@ -484,15 +509,6 @@ rota('celular', async acao => {
   if (acao === 'trocar') { celular.desligar(); config.chave = celular.novaChave(); salvar(); await ligarCelular(); }
   return { ...await celular.info(), redePublica: await redePublica() };
 });
-// Joystick como mouse, só enquanto um site aberto pelo launcher está na frente.
-rota('joystick', async e => {
-  if (!WIN || !noSite || !config.mouseJoystick || win?.isFocused() || !await injetor.ligar(pasta)) return false;
-  if (e.x || e.y) injetor.mover(num(e.x, 100), num(e.y, 100));
-  if (e.r) injetor.rolar(num(e.r, 480));
-  if (e.b !== undefined) injetor.botao('l', e.b);
-  if (['voltar', 'telacheia', 'cima', 'baixo', 'esquerda', 'direita', 'enter'].includes(e.k)) injetor.tecla(e.k);
-  return true;
-});
 rota('navSite', k => { if (!ativo().emFoco()) return false; if (SITE.includes(k)) ativo().comando(k); return true; });
 rota('usandoCelular', () => Date.now() - ultimoCelular < 1200);
 // Sai das contas de todos os sites abertos por aqui. Não mexe nos navegadores do dia a dia.
@@ -508,8 +524,8 @@ rota('exportar', async destino => {
   const r = destino && process.env.TVBOX_DATA && !app.isPackaged ? { filePath: destino } : await dialog.showSaveDialog(win, { title: 'Salvar configuração', defaultPath: 'My TvBox - configuracao.json', filters: COPIA });
   if (r.canceled || !r.filePath) return null;
   const itens = config.itens.map(({ uid, icone, ...i }) => ({ ...i, imagem: icone ? lerImagem(icone) : null }));
-  const { modo, wifi, sons, dicas, mouseJoystick, descanso } = config;
-  fs.writeFileSync(r.filePath, JSON.stringify({ tipo: 'minha-tv-box', versao: 1, opcoes: { modo, wifi, sons, dicas, mouseJoystick, descanso }, itens }, null, 1));
+  const { modo, wifi, sons, dicas, descanso } = config;
+  fs.writeFileSync(r.filePath, JSON.stringify({ tipo: 'minha-tv-box', versao: 1, opcoes: { modo, wifi, sons, dicas, descanso }, itens }, null, 1));
   return itens.length;
 });
 rota('importar', async origem => {
@@ -535,7 +551,7 @@ rota('importar', async origem => {
   const o = d.opcoes || {};
   if (MODOS.includes(o.modo)) config.modo = o.modo;
   if (typeof o.wifi === 'string') config.wifi = o.wifi.slice(0, 32);
-  for (const k of ['sons', 'mouseJoystick', 'descanso']) if (typeof o[k] === 'boolean') config[k] = o[k];
+  for (const k of ['sons', 'descanso']) if (typeof o[k] === 'boolean') config[k] = o[k];
   salvar();
   return { config: { ...config, chave: undefined }, fora };
 });

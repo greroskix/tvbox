@@ -54,10 +54,10 @@ exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha, a
   for (const ev of ['will-navigate', 'will-redirect']) c.on(ev, (e, u) => { if (!http(e.url || u)) e.preventDefault(); });
   c.ipc.on('site-voltar', () => { const h = c.navigationHistory, i = h.getActiveIndex(); if (i > 0) h.goToIndex(i - 1); else j.close(); });
   // Clique de verdade, mas só dentro desta janela: alguns botões ignoram cliques simulados pela página.
-  c.ipc.on('site-clicar', (_e, x, y) => {
+  c.ipc.on('site-clicar', (_e, x, y, direito) => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     if (!j.isFocused()) j.focus();
-    const p = { x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 };
+    const p = { x: Math.round(x), y: Math.round(y), button: direito ? 'right' : 'left', clickCount: 1 };
     c.sendInputEvent({ type: 'mouseMove', x: p.x, y: p.y }); c.sendInputEvent({ type: 'mouseDown', ...p }); c.sendInputEvent({ type: 'mouseUp', ...p });
   });
   c.ipc.on('site-video', (_e, v) => aoVideo(v));
@@ -82,6 +82,13 @@ exports.comando = k => {
   c.executeJavaScript(`(() => { if (document.fullscreenElement) return document.exitFullscreen();
     const b = document.querySelector('.ytp-fullscreen-button'); if (b && b.offsetParent) return void b.click();
     const v = [...document.querySelectorAll('video')].sort((a, b) => b.offsetWidth - a.offsetWidth)[0]; if (v) return v.requestFullscreen(); })()`, true).catch(() => {});
+};
+exports.mover = (x, y) => { if (!jan) return; const b = jan.getContentBounds(); jan.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(x * b.width), y: Math.round(y * b.height) }); };
+exports.clicar = (x, y, direito = false) => {
+  if (!jan) return;
+  const b = jan.getContentBounds(), px = Math.round(x * b.width), py = Math.round(y * b.height), button = direito ? 'right' : 'left';
+  const c = jan.webContents; c.sendInputEvent({ type: 'mouseMove', x: px, y: py });
+  c.sendInputEvent({ type: 'mouseDown', x: px, y: py, button, clickCount: 1 }); c.sendInputEvent({ type: 'mouseUp', x: px, y: py, button, clickCount: 1 });
 };
 exports.texto = (t, enter) => {
   if (!jan) return;

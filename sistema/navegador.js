@@ -15,6 +15,13 @@ ${fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'navegar.js'), 'utf8
 })()`;
 let nav = null;
 const http = u => /^https?:/.test(u || '');
+async function clicar(s, x, y, direito = false) {
+  const n = nav;
+  if (!n || !Number.isFinite(x) || !Number.isFinite(y)) return;
+  await n.envia('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, s.id);
+  const button = direito ? 'right' : 'left';
+  for (const type of ['mousePressed', 'mouseReleased']) await n.envia('Input.dispatchMouseEvent', { type, x, y, button, buttons: type === 'mousePressed' ? (direito ? 2 : 1) : 0, clickCount: 1 }, s.id);
+}
 
 exports.aberto = () => !!nav?.pronto;
 const esperar = ms => new Promise(r => setTimeout(r, ms));
@@ -74,7 +81,7 @@ async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, ao
       if (n.paginas.length > 1) return envia('Target.closeTarget', { targetId: s.alvo });
       exports.fechar();
     },
-    'site-clicar': (s, x, y) => clicar(s, x, y),
+    'site-clicar': (s, x, y, direito) => clicar(s, x, y, direito),
     'site-mover': (s, x, y) => Number.isFinite(x) && Number.isFinite(y) && envia('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, s.id),
     'site-tecla': (s, t) => TECLAS[t] && tecla(s, t),
     'site-video': (_s, v) => aoVideo(v), 'site-shorts': (_s, v) => aoShorts(v === true), 'site-senha': (_s, v) => aoSenha(v === true), 'site-digitar': () => aoDigitar(),
@@ -85,11 +92,6 @@ async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, ao
       if (t.enter) await tecla(s, 'Enter');
     }
   };
-  async function clicar(s, x, y) {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    await envia('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, s.id);
-    for (const type of ['mousePressed', 'mouseReleased']) await envia('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 }, s.id);
-  }
   async function preparar(sessionId, info) {
     const s = { id: sessionId, alvo: info.targetId };
     n.paginas.push(s);
@@ -143,6 +145,14 @@ async function tecla(s, key) {
 const atual = () => nav?.paginas.at(-1);
 const rodar = (expression, naPagina) => { const s = atual(); if (s && (naPagina || s.ctx)) return nav.envia('Runtime.evaluate', { expression, userGesture: true, ...(naPagina ? {} : { contextId: s.ctx }) }, s.id).catch(() => {}); };
 exports.comando = k => rodar(`__tvbox('comando', ${JSON.stringify(k)})`);
+exports.mover = async (x, y) => {
+  const s = atual(); if (!s) return;
+  const r = await nav.envia('Runtime.evaluate', { expression: '({w:innerWidth,h:innerHeight})', returnByValue: true }, s.id).catch(() => null);
+  if (!r?.result?.value) return;
+  const px = x * r.result.value.w, py = y * r.result.value.h;
+  await nav.envia('Input.dispatchMouseEvent', { type: 'mouseMoved', x: px, y: py }, s.id).catch(() => {});
+};
+exports.clicar = async (x, y, direito = false) => { const s = atual(); if (!s) return; const r = await nav.envia('Runtime.evaluate', { expression: '({w:innerWidth,h:innerHeight})', returnByValue: true }, s.id).catch(() => null); if (r?.result?.value) { const { w, h } = r.result.value; await clicar(s, x * w, y * h, direito); } };
 exports.texto = (t, enter) => { if (nav) { nav.texto = { t, enter }; rodar(`__tvbox('preparar-texto')`); } };
 exports.apagar = () => { const s = atual(); if (s) tecla(s, 'Backspace').catch(() => {}); };
 exports.emFoco = () => !!nav?.pronto;

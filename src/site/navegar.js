@@ -234,9 +234,24 @@ if (window.top === window) {
   let fechada = null; // janela que já recebeu Esc: na segunda vez, volta a página
   const alternar = v => v && (v.paused ? v.play().catch(() => {}) : v.pause());
 
-  function comando(k) {
+  function comando(k, x, y) {
     clearTimeout(espera);
     const cheia = !!document.fullscreenElement, v = video(), jg = jogador(), pular = botaoPular();
+    if (k === 'pesquisar') {
+      const campo = () => {
+        const campos = [...document.querySelectorAll(TEXTO)].filter(e => visivel(e) && !e.disabled);
+        return campos.find(e => /search|busca|pesquis|query/i.test(`${e.type} ${e.name} ${e.id} ${e.getAttribute('aria-label')} ${e.placeholder}`)) || campos[0];
+      };
+      const abrirCampo = () => {
+        const e = campo();
+        if (e) { atual = e; e.focus(); e.select?.(); ipcRenderer.send('site-digitar'); return true; }
+        return false;
+      };
+      if (abrirCampo()) return;
+      const b = porTexto(/pesquis|buscar|search/i) || [...document.querySelectorAll('[aria-label],[title]')].find(e => /pesquis|buscar|search/i.test(`${e.getAttribute('aria-label')} ${e.title}`) && e.offsetWidth > 0);
+      if (b) { b.click(); setTimeout(abrirCampo, 350); }
+      return;
+    }
     if (k === 'telacheia') {
       if (perfil.teclas?.telacheia && v) return tecla(perfil.teclas.telacheia);
       if (cheia) return document.exitFullscreen();

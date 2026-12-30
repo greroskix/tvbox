@@ -1,4 +1,4 @@
-// Teclas de volume e de mídia do sistema e, só no Windows, o joystick como mouse em navegador sem controle próprio.
+// Teclas de volume e mídia, e ponteiro global do Windows controlado pelo touchpad do celular.
 // Só entram aqui nomes desta lista e números: nenhum texto vindo do celular chega ao sistema.
 const { spawn, execFile } = require('child_process');
 const path = require('path');
@@ -51,4 +51,4 @@ exports.tecla = n => {
 };
 exports.mover = (x, y) => enviar(`m ${x | 0} ${y | 0}`);
 exports.rolar = v => enviar(`w ${v | 0}`);
-exports.botao = (_b, v) => enviar(`b l ${v ? 1 : 0}`);
+exports.botao = (b, v) => { if (b === 'l' || b === 'r') enviar(`b ${b} ${v ? 1 : 0}`); };

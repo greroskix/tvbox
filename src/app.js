@@ -1,14 +1,15 @@
 const $ = s => document.querySelector(s);
-const camada = $('#camada'), inicio = $('#inicio'), trilhos = { abertos: $('#abertos'), streaming: $('#streaming') };
+const camada = $('#camada'), inicio = $('#inicio'), trilhos = { abertos: $('#abertos'), streaming: $('#streaming'), apps: $('#apps') };
 let config, estado, movendo = null, dispositivo = 'celular', joyTipo = 'xbox', pilha = [], ultimoUid = null, abrindo = 0;
 const simples = () => false;
 const infoIcones = new Map(); // uid -> {src, rgb, cheia}
-const CATEGORIAS = [['abertos', 'Canais abertos'], ['streaming', 'Serviços de streaming']];
+const CATEGORIAS = [['abertos', 'Canais abertos'], ['streaming', 'Serviços de streaming'], ['apps', 'Apps']];
 const grupo = i => {
-  if (i?.categoria === 'abertos' || i?.categoria === 'streaming') return i.categoria;
+  if (i?.categoria === 'abertos' || i?.categoria === 'streaming' || i?.categoria === 'apps') return i.categoria;
   const texto = `${i?.nome || ''} ${i?.alvo || ''}`;
   if (/globo.*ao vivo|globoplay\.globo\.com\/tv-globo\/ao-vivo|@sbt\/live|\bsbt\b/i.test(texto)) return 'abertos';
-  if (/(netflix|primevideo|hbomax|disneyplus)\./i.test(i?.alvo || '') || /netflix|amazon prime|prime video|hbo\s*max|disney\s*(\+|plus)/i.test(i?.nome || '')) return 'streaming';
+  if (/youtube\.com|open\.spotify\.com/i.test(i?.alvo || '') || /youtube|spotify/i.test(i?.nome || '')) return 'apps';
+  if (/(netflix|primevideo|hbomax|disneyplus|pluto\.tv)\./i.test(i?.alvo || '') || /netflix|amazon prime|prime video|hbo\s*max|disney\s*(\+|plus)|pluto\s*tv/i.test(i?.nome || '')) return 'streaming';
   return null;
 };
 const itensVisiveis = () => config.itens.filter(i => grupo(i) !== null);
@@ -136,9 +137,8 @@ function desenhar(focar) {
   document.body.classList.remove('simples');
   const visiveis = itensVisiveis();
   const rol = Object.values(trilhos).map(t => t.scrollLeft);
-  for (const g of ['abertos', 'streaming']) {
+  for (const g of ['abertos', 'streaming', 'apps']) {
     const blocos = visiveis.filter(i => grupo(i) === g).map(novoBloco);
-    if (g === 'streaming') blocos.push(el('button', { className: 'f bloco mais', onclick: () => movendo ? fimMover() : telaSite() }, el('div', { className: 'capa' }, el('b', { textContent: '+' })), el('span', { textContent: 'Adicionar site' })));
     trilhos[g].replaceChildren(...blocos);
     trilhos[g].hidden = trilhos[g].previousElementSibling.hidden = !blocos.length;
   }
@@ -371,7 +371,7 @@ function telaOpcoes() {
     } catch (e) { avisar(/não é uma configuração/.test(e.message) ? e.message + '.' : 'Não consegui ler esse arquivo.'); }
   });
   for (const l of [lCopiar, lUsar]) if (l) l.dataset.soaqui = 1;
-  painel('Opções', lista(liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, estado.windows ? liga('Joystick vira mouse nos sites', 'mouseJoystick') : null, liga('Descanso de tela depois de 10 minutos', 'descanso'), linha('Ver o descanso de tela agora', () => { fecharPaineis(false); descansar(); }), tela, lContas, lCopiar, lUsar),
+  painel('Opções', lista(liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, liga('Descanso de tela depois de 10 minutos', 'descanso'), linha('Ver o descanso de tela agora', () => { fecharPaineis(false); descansar(); }), tela, lContas, lCopiar, lUsar),
     estado.atalhoOk ? null : el('p', { textContent: 'O atalho Ctrl + Alt + H não pôde ser ligado neste computador. Volte para cá pelo celular, pelo joystick ou abrindo o launcher de novo.' })).dataset.celular = 1;
 }
 
@@ -580,12 +580,11 @@ tv.aoComando(c => {
   if (seta) andar(seta, true); else if (c === 'ok') itemDe(atual) ? abrir(itemDe(atual)) : clicarPeloCelular(atual);
 });
 
-/* Joystick. No launcher: A abre, B volta, Y edita. Em um site: analógico move o mouse, A clica.
-   Segurar os dois botões do meio por 1 segundo traz o launcher de volta de qualquer lugar. */
-let antes = {}, repete = {}, seguro = 0, okDesde = 0, siteAberto = false, sobraX = 0, sobraY = 0, sobraR = 0;
-const curva = v => Math.abs(v) < .16 ? 0 : Math.sign(v) * ((Math.abs(v) - .16) / .84) ** 1.8;
+/* Joystick. No launcher: A abre, B volta, Y edita. Segure os dois botões do meio
+   por 1 segundo para trazer o launcher de volta de qualquer lugar. */
+let antes = {}, repete = {}, seguro = 0, siteAberto = false;
 function lerControles() {
-  const agora = performance.now(), b = {}, eixo = [0, 0, 0];
+  const agora = performance.now(), b = {};
   let combo = false;
   for (const g of navigator.getGamepads()) {
     if (!g || g.mapping !== 'standard') continue;
@@ -594,8 +593,6 @@ function lerControles() {
     b.dCima ||= p(12); b.dBaixo ||= p(13); b.dEsq ||= p(14); b.dDir ||= p(15);
     b.ArrowUp ||= p(12) || y < -.6; b.ArrowDown ||= p(13) || y > .6; b.ArrowLeft ||= p(14) || x < -.6; b.ArrowRight ||= p(15) || x > .6;
     b.ok ||= p(0); b.voltar ||= p(1); b.enter ||= p(2); b.editar ||= p(3); combo ||= p(8) && p(9);
-    if (Math.abs(x) + Math.abs(y) > Math.abs(eixo[0]) + Math.abs(eixo[1])) { eixo[0] = x; eixo[1] = y; }
-    if (Math.abs(g.axes[3] || 0) > Math.abs(eixo[2])) eixo[2] = g.axes[3];
   }
   if (!combo) seguro = 0;
   else if (!seguro) seguro = agora;
@@ -615,15 +612,6 @@ function lerControles() {
     for (const [b1, t] of [['ArrowUp', 'cima'], ['ArrowDown', 'baixo'], ['ArrowLeft', 'esquerda'], ['ArrowRight', 'direita']]) if (novo(b1) || (b[b1] && agora > repete[b1])) { repete[b1] = agora + (novo(b1) ? 380 : 160); k = t; }
     if (novo('ok')) k = 'ok'; if (novo('voltar')) k = 'voltar'; if (novo('editar')) k = 'telacheia'; if (novo('enter')) k = 'play';
     if (k) chamar('navSite', k).catch(() => { });
-  } else if (siteAberto && !combo) {
-    // Só vale para sites abertos por aqui: dentro de um jogo o joystick continua sendo do jogo.
-    const m = {};
-    sobraX += curva(eixo[0]) * 17; sobraY += curva(eixo[1]) * 17; sobraR -= curva(eixo[2]) * 34;
-    const X = Math.trunc(sobraX), Y = Math.trunc(sobraY), R = Math.trunc(sobraR); sobraX -= X; sobraY -= Y; sobraR -= R;
-    if (X || Y) { m.x = X; m.y = Y; } if (R) m.r = R;
-    if (!!b.ok !== !!antes.ok) m.b = b.ok ? 1 : 0;
-    for (const [k, t] of [['voltar', 'voltar'], ['editar', 'telacheia'], ['enter', 'enter'], ['dCima', 'cima'], ['dBaixo', 'baixo'], ['dEsq', 'esquerda'], ['dDir', 'direita']]) if (novo(k)) m.k = t;
-    if (Object.keys(m).length) chamar('joystick', m).then(v => { if (!v) siteAberto = false; }).catch(() => { });
   }
   antes = b;
 }

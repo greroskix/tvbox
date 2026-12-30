@@ -12,7 +12,7 @@
 </head>
 <body>
 <p id="estado" role="status">Conectando…</p>
-<div role="tablist" class="abas"><button role="tab" id="aSetas" aria-selected="true">Controle</button><button role="tab" id="aProgramas" aria-selected="false">Programas</button></div>
+<div role="tablist" class="abas"><button role="tab" id="aSetas" aria-selected="true">Controle</button><button role="tab" id="aProgramas" aria-selected="false">Programas</button><button role="tab" id="aMouse" aria-selected="false">Mouse e Teclado</button></div>
 <main id="programas" hidden></main>
 <main id="setas">
   <div id="disco">
@@ -23,8 +23,8 @@
     <button data-k="baixo" data-rep aria-label="Baixo"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
   </div>
 </main>
-<footer id="botoes">
-  <div class="fila"><button data-k="voltar">Voltar</button><button data-k="editar" id="bEditar" hidden>Editar</button><button data-k="inicio" class="forte">Início</button></div>
+<main id="mouse" hidden><div class="mousecorpo"><div id="touchpad" role="application" aria-label="Touchpad. Arraste para mover o cursor da TV."><span>Touchpad</span></div><p id="mouseStatus" role="status">Abra um site pela TV para usar o touchpad.</p><div class="fila"><button id="cliqueEsq">Esquerdo</button><button id="cliqueDir">Direito</button></div><form id="escrever"><button type="button" id="falar"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>Falar</button><input id="texto" placeholder="Pesquisar" autocomplete="off" autocapitalize="off" enterkeyhint="search" aria-label="Pesquisar no site"><button type="button" id="olho" hidden>Mostrar</button><button>Enviar</button></form><p id="ajuda" hidden></p><p id="voz" hidden><span>Agora toque neste desenho no seu teclado e fale</span><i><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></i></p></div></main><footer id="botoes">
+  <div class="fila"><button data-k="voltar">Voltar</button><button data-k="pesquisar" id="bPesquisar" hidden>Pesquisar</button><button data-k="editar" id="bEditar" hidden>Editar</button><button data-k="inicio" class="forte">Início</button></div>
   <button data-k="pular" id="pular" hidden>Pular anúncio</button>
   <div class="fila some" data-se="shorts" hidden><button data-k="anterior" class="forte">Short anterior</button><button data-k="proximo" class="forte">Próximo short</button></div>
   <div class="fila some" data-se="shorts" hidden><button data-k="curtir">Curtir</button><button data-k="comentarios">Comentários</button></div>
@@ -34,10 +34,10 @@
   <div class="fila some extras" data-extras hidden><button data-k="abertura" class="forte">Pular abertura</button><button data-k="episodio" class="forte">Próximo episódio</button></div>
   <div class="fila some extras" data-extras hidden><button data-k="aovivo">Ir para o ao vivo</button><button data-k="legendas">Legendas</button></div>
   <div class="fila some"><button data-k="volmenos" data-rep aria-label="Diminuir volume">Volume −</button><button data-k="telacheia" data-se="video" hidden>Tela cheia</button><button data-k="volmais" data-rep aria-label="Aumentar volume">Volume +</button></div>
-  <p id="ajuda" hidden></p>
-  <p id="voz" hidden><span>Agora toque neste desenho no seu teclado e fale</span><i><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></i></p>
+
+
   <div class="fila some" id="menu" hidden><button data-k="opcoes">Opções</button><button data-k="minimizar">Minimizar</button><button data-k="sair" data-confirma="Toque de novo">Sair</button></div>
-  <form id="escrever"><button type="button" id="falar"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>Falar</button><input id="texto" placeholder="Pesquisar" autocomplete="off" autocapitalize="off" enterkeyhint="search" aria-label="Pesquisar no site"><button type="button" id="olho" hidden>Mostrar</button><button>Enviar</button></form>
+
 </footer>
 <script src="/nacl.js"></script>
 <script src="/controle.js"></script>
