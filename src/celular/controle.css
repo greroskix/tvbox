@@ -50,6 +50,8 @@ button:disabled { opacity: .35; }
 #ajuda { color: #AFC0DA; font-size: 13px; line-height: 1.4; text-align: center; }
 #bPesquisar { display: grid; place-items: center; }
 #bPesquisar svg { width: 25px; height: 25px; }
+#menu { grid-auto-flow: row; grid-template-columns: 1fr; }
+#menu button { white-space: normal; }
 
 
 .armado { background: #C93A2E; color: #fff; }

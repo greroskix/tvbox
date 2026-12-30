@@ -51,6 +51,31 @@ module.exports = ({ pasta, dados, iniciar }) => {
       });
     },
     administrador: () => new Promise(ok => execFile(sys('whoami.exe'), ['/groups'], { windowsHide: true, timeout: 5000 }, (e, t) => ok(!e && /S-1-16-(12288|16384)/.test(t)))),
+    async voltarAoWindows() {
+      const codigo = [
+        "$ErrorActionPreference='Stop'",
+        "$k='HKCU:\\Software\\MyTvBox\\Kiosk'",
+        "$w='HKCU:\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'",
+        "$p=Get-ItemProperty -Path $k -ErrorAction SilentlyContinue",
+        "if ($null -ne $p -and [int]$p.Ativo -eq 1) {",
+        "  if ([int]$p.TinhaShell -eq 1) {",
+        "    $s=[string]$p.ShellAnterior; if ([string]::IsNullOrWhiteSpace($s)) { $s='explorer.exe' }",
+        "    New-Item -Path $w -Force | Out-Null; New-ItemProperty -Path $w -Name Shell -Value $s -PropertyType String -Force | Out-Null",
+        "  } else { Remove-ItemProperty -Path $w -Name Shell -ErrorAction SilentlyContinue }",
+        "  Remove-Item -Path $k -Recurse -Force -ErrorAction SilentlyContinue",
+        "} else {",
+        "  $atual=Get-ItemProperty -Path $w -Name Shell -ErrorAction SilentlyContinue",
+        "  if ($null -ne $atual -and [string]$atual.Shell -match '(?i)My TvBox\\.exe') { New-Item -Path $w -Force | Out-Null; New-ItemProperty -Path $w -Name Shell -Value 'explorer.exe' -PropertyType String -Force | Out-Null }",
+        "}"
+      ].join('\r\n');
+      await new Promise((ok, erro) => execFile(sys('WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(codigo, 'utf16le').toString('base64')], { windowsHide: true, timeout: 10000 }, e => e ? erro(e) : ok()));
+      await new Promise((ok, erro) => {
+        const explorer = spawn(sys('explorer.exe'), [], { detached: true, stdio: 'ignore' });
+        explorer.once('error', erro);
+        explorer.once('spawn', ok);
+        explorer.unref();
+      });
+    },
     ajustarVolume: delta => new Promise((ok, erro) => {
       const tecla = delta > 0 ? 175 : 174;
       const codigo = `Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class TvBoxVolume { [DllImport("user32.dll")] public static extern void keybd_event(byte tecla, byte scan, uint flags, UIntPtr extra); }'; [TvBoxVolume]::keybd_event(${tecla}, 0, 0, [UIntPtr]::Zero); [TvBoxVolume]::keybd_event(${tecla}, 0, 2, [UIntPtr]::Zero)`;

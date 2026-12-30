@@ -402,13 +402,21 @@ function voltarAoLauncher() {
 let minimizada = 0;
 // Logo depois de minimizar, o Linux avisa "recebeu foco" por engano: nesse segundo, só vale quem pediu para abrir.
 const reaberta = pediram => { if (pediram !== true && Date.now() - minimizada < 1000) return; minimizada = 0; celular.pausar(false); };
-function energia(acao) {
-  if (acao === 'fechar') { celular.despedir('fechado'); fecharSite(); return setTimeout(() => app.quit(), 200); }
+let saindoParaWindows = false;
+async function energia(acao) {
   if (acao === 'windows') {
+    if (saindoParaWindows) return;
+    saindoParaWindows = true;
     celular.despedir('fechado'); fecharSite();
+    try { if (WIN) await sistema.voltarAoWindows(); }
+    catch (e) {
+      saindoParaWindows = false;
+      registrar('voltar ao Windows', e);
+      dialog.showErrorBox('Não foi possível voltar ao Windows', 'O My TvBox continua aberto. Tente de novo ou use Restaurar-Desktop.bat na pasta do instalador.');
+      return;
+    }
     return setTimeout(() => app.quit(), 400);
   }
-  if (acao === 'minimizar') { minimizada = Date.now(); win.minimize(); return celular.pausar(true); }
   if (acao === 'desligar' && !process.env.TVBOX_DATA) sistema.desligar();
 }
 
@@ -438,11 +446,10 @@ async function receber(m) {
   if (m.k === 'inicio') { voltarAoLauncher(); return navegar('celular'); }
   if (lugar === 'site' && SITE.includes(m.k)) return ativo().comando(m.k);
   if (lugar === 'launcher' && LAUNCHER.includes(m.k)) return navegar(m.k);
-  // Menu do launcher: não existe no modo Simples, que é para outras pessoas usarem.
-  if (lugar === 'launcher' && modoAtual !== 'simples') {
-    if (m.k === 'opcoes') return navegar('opcoes');
-    if (m.k === 'minimizar') { navegar('limpar'); return energia('minimizar'); }
-    if (m.k === 'sair') return energia('fechar');
+  if (lugar === 'launcher') {
+    if (m.k === 'opcoes' && modoAtual !== 'simples') return navegar('opcoes');
+    if (m.k === 'windows') return energia('windows');
+    if (m.k === 'desligar') return energia('desligar');
   }
   // Com um programa aberto (Spotify, por exemplo), as setas trazem a tela inicial de volta. O programa continua aberto.
   if (lugar === 'programa' && LAUNCHER.includes(m.k)) { voltarAoLauncher(); return navegar(['ok', 'voltar'].includes(m.k) ? 'celular' : m.k); }
@@ -463,7 +470,7 @@ async function abrirPeloCelular(uid) {
   try { navegar({ interno: 'abriu-interno', externo: 'abriu-externo' }[await abrir(item)] || 'abriu-programa'); }
   catch (e) { registrar('abrir pelo celular', e); celular.avisar({ aviso: `${item.nome} não abriu.` }); }
 }
-const contarLugar = () => celular.avisar({ lugar, senha: lugar === 'site' && senhaNoSite, escreve: lugar === 'site', shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, botoes: lugar === 'site' ? videoNoSite.botoes || [] : [], simples: modoAtual === 'simples', menu: lugar === 'launcher' && modoAtual !== 'simples', login: loginEmCurso, contaGoogle: avisoContaGoogle });
+const contarLugar = () => celular.avisar({ lugar, senha: lugar === 'site' && senhaNoSite, escreve: lugar === 'site', shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, botoes: lugar === 'site' ? videoNoSite.botoes || [] : [], simples: modoAtual === 'simples', menu: lugar === 'launcher', login: loginEmCurso, contaGoogle: avisoContaGoogle });
 async function ligarCelular() {
   await celular.ligar({ raiz: path.join(__dirname, 'src'), segredo: config.chave, receber,
     mudou: () => { win?.webContents.send('celulares', celular.conectados()); contarLugar(); mandarProgramas(); } });

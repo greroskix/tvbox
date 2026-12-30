@@ -483,11 +483,10 @@ function telaSair() {
   const desligar = linha('Desligar o computador', () => painel('Desligar o computador?', el('p', { textContent: 'O que não foi salvo em outros programas será perdido.' }),
     lista(linha('Cancelar', voltar), linha('Desligar agora', () => chamar('energia', 'desligar'), { perigo: true }))), { perigo: true });
   desligar.dataset.soaqui = 1;
-  painel('Sair', lista(
+  painel('Energia', lista(
     linha('Voltar para o Windows', () => chamar('energia', 'windows')),
-    linha('Minimizar', () => { fecharPaineis(false); chamar('energia', 'minimizar'); }),
-    linha('Fechar o launcher', () => chamar('energia', 'fechar')), desligar),
-    el('p', { textContent: 'Em "Voltar para o Windows", o launcher fecha e a área de trabalho normal volta. Para retornar à TV Box, clique no atalho My TvBox na área de trabalho.' })).dataset.celular = 1;
+    desligar),
+    el('p', { textContent: 'Voltar para o Windows restaura a área de trabalho desta conta.' })).dataset.celular = 1;
 }
 $('#bCelular').onclick = telaCelular; $('#bOpcoes').onclick = telaOpcoes; $('#bSair').onclick = telaSair;
 
