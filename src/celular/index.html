@@ -12,13 +12,21 @@
 </head>
 <body>
 <p id="estado" role="status">Conectando…</p>
-<div role="tablist" class="abas"><button role="tab" id="aSetas" aria-selected="true">Controle</button><button role="tab" id="aProgramas" aria-selected="false">Programas</button></div>
+<div role="tablist" class="abas"><button role="tab" id="aSetas" aria-selected="true">Controle</button><button role="tab" id="aProgramas" aria-selected="false">Programas</button><button role="tab" id="aTeclado" aria-selected="false" hidden>Teclado</button></div>
 <section id="login" hidden>
   <p id="loginTexto"></p>
   <div class="fila"><button data-k="volume-">Volume −</button><button data-k="volume+">Volume +</button></div>
   <button data-k="fecharAviso" id="fecharAviso" hidden>Fechar explicação</button>
 </section>
 <main id="programas" hidden></main>
+<main id="teclado" hidden>
+  <div class="teclado-corpo">
+    <p>Digite no campo aberto no computador.</p>
+    <form id="escrever"><input id="texto" type="text" maxlength="500" autocomplete="off" autocapitalize="off" enterkeyhint="send" aria-label="Texto para enviar ao site"><button type="submit" class="forte">Enviar</button></form>
+    <p id="ajuda" hidden></p>
+    <button type="button" id="fecharTeclado">Voltar ao controle</button>
+  </div>
+</main>
 <main id="setas">
   <div id="disco">
     <button data-k="cima" data-rep aria-label="Cima"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button>
@@ -29,7 +37,7 @@
   </div>
 </main>
 <footer id="botoes">
-  <div class="fila"><button data-k="voltar">Voltar</button><button data-k="editar" id="bEditar" hidden>Editar</button><button data-k="inicio" class="forte">Início</button></div>
+  <div class="fila"><button data-k="voltar">Voltar</button><button data-k="pesquisar" id="bPesquisar" aria-label="Pesquisar no site" title="Pesquisar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 5 5"/></svg></button><button data-k="editar" id="bEditar" hidden>Editar</button><button data-k="inicio" class="forte">Início</button></div>
   <button data-k="pular" id="pular" hidden>Pular anúncio</button>
   <div class="fila some" data-se="shorts" hidden><button data-k="anterior" class="forte">Short anterior</button><button data-k="proximo" class="forte">Próximo short</button></div>
   <div class="fila some" data-se="shorts" hidden><button data-k="curtir">Curtir</button><button data-k="comentarios">Comentários</button></div>

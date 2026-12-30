@@ -32,7 +32,7 @@ exports.abrir = async o => {
   }
   return false;
 };
-async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, aoFechar, aoShorts, aoVideo, aoGoogle }, jeito) {
+async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, aoFechar, aoShorts, aoVideo, aoSenha, aoDigitar, aoGoogle }, jeito) {
   const canal = jeito === 'canal', arqPorta = path.join(perfil, 'DevToolsActivePort'), inicio = Date.now();
   if (!canal) fs.rmSync(arqPorta, { force: true });
   const p = spawn(exe, [...args, canal ? '--remote-debugging-pipe' : '--remote-debugging-port=0'], { env, detached: process.platform !== 'win32', stdio: canal ? ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] : 'ignore' });
@@ -79,6 +79,7 @@ async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, ao
       exports.fechar();
     },
     'site-video': (_s, v) => aoVideo(v), 'site-shorts': (_s, v) => aoShorts(v === true),
+    'site-senha': (_s, v) => aoSenha(v === true), 'site-digitar': () => aoDigitar(),
   };
   async function preparar(sessionId, info) {
     const s = { id: sessionId, alvo: info.targetId };
@@ -130,6 +131,18 @@ async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, ao
 const atual = () => nav?.paginas.at(-1);
 const rodar = (expression, naPagina) => { const s = atual(); if (s && (naPagina || s.ctx)) return nav.envia('Runtime.evaluate', { expression, userGesture: true, ...(naPagina ? {} : { contextId: s.ctx }) }, s.id).catch(() => {}); };
 exports.comando = k => rodar(`__tvbox('comando', ${JSON.stringify(k)})`);
+exports.texto = (t, enter) => {
+  const s = atual(), n = nav;
+  if (!s || !n?.pronto) return;
+  (async () => {
+    if (t) await n.envia('Input.insertText', { text: t }, s.id);
+    if (enter) {
+      const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+      await n.envia('Input.dispatchKeyEvent', { type: 'keyDown', ...key }, s.id);
+      await n.envia('Input.dispatchKeyEvent', { type: 'keyUp', ...key }, s.id);
+    }
+  })().catch(() => {});
+};
 exports.emFoco = () => !!nav?.pronto;
 // Fecha de verdade: pede para sair e, se demorar, encerra o navegador do launcher (nunca o do dia a dia).
 let fechando = Promise.resolve();

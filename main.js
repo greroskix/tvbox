@@ -26,7 +26,7 @@ const arqConfig = path.join(dados, 'config.json');
 const dirIcones = path.join(dados, 'icones');
 const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, dados, iniciar });
 
-let win, config, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
+let win, config, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
 let loginEmCurso = false, avisoContaGoogle = false, pedidoLogin = 0;
 
 const PADRAO = {
@@ -307,10 +307,12 @@ async function abrirSite(item) {
   const url = new URL(item.alvo);
   if (!/^https?:$/.test(url.protocol)) throw new Error('Endereço inválido');
   const meuPedido = pedido;
-  shortsNoSite = false; videoNoSite = {};
+  senhaNoSite = shortsNoSite = false; videoNoSite = {};
   const avisos = {
     aoVideo: v => { videoNoSite = { video: v?.video === true, pular: v?.pular === true, botoes: Array.isArray(v?.botoes) ? v.botoes.filter(b => SITE.includes(b)) : [] }; contarLugar(); },
-    aoShorts: v => { shortsNoSite = v; celular.avisar({ shorts: v }); }
+    aoShorts: v => { shortsNoSite = v; celular.avisar({ shorts: v }); },
+    aoSenha: v => { senhaNoSite = v; celular.avisar({ senha: v }); },
+    aoDigitar: () => celular.avisar({ digitar: true })
   };
   if (item.navegador === 'interno') {
     await externo.fechar();
@@ -412,7 +414,7 @@ function energia(acao) {
 
 /* ---------- Controle pelo celular ---------- */
 const LAUNCHER = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'editar'];
-const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia', 'proximo', 'anterior', 'curtir', 'comentarios', 'pular', 'avancar10', 'voltar10', 'aleatorio', 'repetir', 'abertura', 'episodio', 'legendas', 'aovivo'];
+const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia', 'pesquisar', 'teclado', 'fecharTeclado', 'proximo', 'anterior', 'curtir', 'comentarios', 'pular', 'avancar10', 'voltar10', 'aleatorio', 'repetir', 'abertura', 'episodio', 'legendas', 'aovivo'];
 const navegar = c => win?.webContents.send('comando', c);
 async function receber(m) {
   ultimoCelular = Date.now();
@@ -425,6 +427,10 @@ async function receber(m) {
     if (!loginEmCurso && avisoContaGoogle && m.k === 'fecharAviso') {
       avisoContaGoogle = false; win?.webContents.send('fechar-aviso-conta-google'); contarLugar();
     }
+    return;
+  }
+  if (typeof m.t === 'string') {
+    if (lugar === 'site') return ativo().texto(m.t.slice(0, 500).replace(/[\r\n]+/g, ' '), true);
     return;
   }
   if (typeof m.abrir === 'string') return abrirPeloCelular(m.abrir);
@@ -457,7 +463,7 @@ async function abrirPeloCelular(uid) {
   try { navegar({ interno: 'abriu-interno', externo: 'abriu-externo' }[await abrir(item)] || 'abriu-programa'); }
   catch (e) { registrar('abrir pelo celular', e); celular.avisar({ aviso: `${item.nome} não abriu.` }); }
 }
-const contarLugar = () => celular.avisar({ lugar, shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, botoes: lugar === 'site' ? videoNoSite.botoes || [] : [], simples: modoAtual === 'simples', menu: lugar === 'launcher' && modoAtual !== 'simples', login: loginEmCurso, contaGoogle: avisoContaGoogle });
+const contarLugar = () => celular.avisar({ lugar, senha: lugar === 'site' && senhaNoSite, escreve: lugar === 'site', shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, botoes: lugar === 'site' ? videoNoSite.botoes || [] : [], simples: modoAtual === 'simples', menu: lugar === 'launcher' && modoAtual !== 'simples', login: loginEmCurso, contaGoogle: avisoContaGoogle });
 async function ligarCelular() {
   await celular.ligar({ raiz: path.join(__dirname, 'src'), segredo: config.chave, receber,
     mudou: () => { win?.webContents.send('celulares', celular.conectados()); contarLugar(); mandarProgramas(); } });

@@ -146,6 +146,7 @@ if (window.top === window) {
   function laco() {
     if (atual) desenhar();
     const s = !!document.activeElement?.matches?.('input[type=password]') || (!digitando() && !!atual?.isConnected && atual.matches('input[type=password]'));
+    if (s !== campoSenha) { campoSenha = s; ipcRenderer.send('site-senha', s); }
     const sh = emShorts();
     if (sh !== shorts) { shorts = sh; lado = null; if (sh) { atual = null; desenhar(); } ipcRenderer.send('site-shorts', sh); }
     if (Date.now() - ultimaBusca > 700) { ultimaBusca = Date.now(); achados = Object.keys(perfil.botoes).filter(k => k !== 'play' && botao(k)); escolherPrimeiro(); }
@@ -229,9 +230,41 @@ if (window.top === window) {
   let fechada = null; // janela que já recebeu Esc: na segunda vez, volta a página
   const alternar = v => v && (v.paused ? v.play().catch(() => {}) : v.pause());
 
+  function buscarCampo(somenteBusca = false) {
+    const campos = [...document.querySelectorAll(TEXTO)].filter(e => visivel(e) && !e.disabled && e.type !== 'password');
+    const busca = campos.find(e => /search|busca|pesquis|query/i.test(`${e.type} ${e.name} ${e.id} ${e.getAttribute('aria-label')} ${e.placeholder}`));
+    if (busca || somenteBusca) return busca || null;
+    return campos.find(e => e === atual) || campos[0] || null;
+  }
+  const botaoBusca = () => porTexto(/pesquis|buscar|search/i)
+    || [...document.querySelectorAll('[aria-label],[title]')].find(e => /pesquis|buscar|search/i.test(`${e.getAttribute('aria-label')} ${e.title}`) && visivel(e));
+  const abrirTeclado = e => {
+    if (!e) return false;
+    atual = e; e.focus(); ipcRenderer.send('site-digitar'); return true;
+  };
+
   function comando(k, x, y) {
     clearTimeout(espera);
     const cheia = !!document.fullscreenElement, v = video(), jg = jogador(), pular = botaoPular();
+    if (k === 'pesquisar') {
+      const busca = () => {
+        const e = buscarCampo(true);
+        if (!e) return false;
+        atual = e; e.focus(); e.select?.(); ipcRenderer.send('site-digitar'); return true;
+      };
+      if (busca()) return;
+      const b = botaoBusca();
+      if (b) { b.click(); setTimeout(busca, 400); }
+      return;
+    }
+    if (k === 'teclado') {
+      const e = atual?.matches(TEXTO) && visivel(atual) ? atual : buscarCampo();
+      if (abrirTeclado(e)) return;
+      const b = botaoBusca();
+      if (b) { b.click(); setTimeout(() => abrirTeclado(buscarCampo()), 400); }
+      return;
+    }
+    if (k === 'fecharTeclado') { if (digitando()) document.activeElement.blur(); return; }
     if (k === 'telacheia') {
       if (cheia) return document.exitFullscreen();
       const b = q('.ytp-fullscreen-button') || v && porTexto(/^(tela cheia|entrar em tela cheia|full ?screen|enter full ?screen)/i);
@@ -277,7 +310,7 @@ if (window.top === window) {
     if (k === 'ok') {
       if (!atual?.isConnected) return andar('baixo');
       if (alvo.get(atual)?.isConnected) return alvo.get(atual).click();
-      if (atual.matches(TEXTO)) return atual.blur();
+      if (atual.matches(TEXTO)) { atual.focus(); return ipcRenderer.send('site-digitar'); }
       return atual.click();
     }
     if (!['cima', 'baixo', 'esquerda', 'direita'].includes(k)) return;

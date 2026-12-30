@@ -38,6 +38,6 @@ npm.cmd start
 
 - A comunicação entre o celular e o computador é criptografada com a chave do QR Code.
 - O controle só funciona para aparelhos na mesma rede local.
-- O app não inicia junto com o sistema nem altera regras do firewall.
+- Ao iniciar pelo código, o app não configura a inicialização do Windows. O instalador em `instalador/` abre o My TvBox como shell da conta atual e inclui um arquivo para restaurar o shell anterior.
 - O controle pelo celular fica limitado ao launcher e aos sites abertos nele; ele não move o mouse nem envia teclas para outros programas.
 - Em **Opções**, você pode sair das contas dos sites abertos pelo launcher ou exportar/importar sua configuração.

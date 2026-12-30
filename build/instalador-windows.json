@@ -1,0 +1,28 @@
+{
+  "appId": "br.guilherme.minhatvbox",
+  "electronVersion": "45.8.2",
+  "electronDist": "node_modules/electron/dist",
+  "electronLanguages": [
+    "pt-BR",
+    "en-US"
+  ],
+  "files": [
+    "main.js",
+    "preload.js",
+    "sistema/**",
+    "src/**",
+    "build/icon.png"
+  ],
+  "win": {
+    "target": "dir",
+    "icon": "build/icon.png"
+  },
+  "publish": null,
+  "electronFuses": {
+    "runAsNode": false,
+    "enableCookieEncryption": true,
+    "enableNodeOptionsEnvironmentVariable": false,
+    "enableNodeCliInspectArguments": false,
+    "onlyLoadAppFromAsar": true
+  }
+}

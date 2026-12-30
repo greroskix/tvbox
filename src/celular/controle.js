@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 let chave = location.hash.slice(1);
 try { if (chave) localStorage.chave = chave; else chave = localStorage.chave || ''; } catch { /* navegação privada */ }
 
-let ws, tentar, recusado = false, lugar = '', simples = false, login = false, contaGoogle = false;
+let ws, tentar, recusado = false, lugar = '', simples = false, login = false, contaGoogle = false, senha = false;
 const estado = (t, ruim) => { $('#estado').textContent = t; $('#estado').classList.toggle('ruim', !!ruim); };
 /* Mensagens criptografadas com a chave do QR Code. A chave em si nunca passa pela rede. */
 const cofre = nacl.hash(new TextEncoder().encode('minha-tv-box:' + chave)).subarray(0, 32);
@@ -40,6 +40,9 @@ function conectar() {
       $('#menu').hidden = !m.menu;
       $('[data-k=play]').disabled = lugar === 'launcher';
       $('#bEditar').hidden = lugar !== 'launcher';
+      $('#aTeclado').hidden = lugar !== 'site';
+      $('#bPesquisar').hidden = lugar !== 'site';
+      if (lugar !== 'site' && !$('#teclado').hidden) aba(false);
       for (const b of document.querySelectorAll('#disco button, [data-k=voltar]')) b.disabled = lugar === 'navegador';
     }
     if (Array.isArray(m.programas)) listarProgramas(m.programas);
@@ -48,17 +51,23 @@ function conectar() {
     // Só aparecem os botões que o site aberto tem naquele momento.
     if (Array.isArray(m.botoes)) for (const f of document.querySelectorAll('[data-extras]')) { for (const b of f.children) b.hidden = !m.botoes.includes(b.dataset.k); f.hidden = [...f.children].every(b => b.hidden); }
     if ('pular' in m) $('#pular').hidden = !m.pular;
+    if ('senha' in m) modoSenha(m.senha);
     if ('login' in m || 'contaGoogle' in m) {
       login = m.login === true; contaGoogle = m.contaGoogle === true;
       const restrito = login || contaGoogle;
       $('#abas').hidden = restrito; $('#programas').hidden = restrito || !$('#aProgramas').getAttribute('aria-selected')?.includes('true');
-      $('#setas').hidden = restrito; $('#botoes').hidden = restrito; $('#login').hidden = !restrito;
+      $('#setas').hidden = restrito; $('#teclado').hidden = restrito || $('#teclado').hidden; $('#botoes').hidden = restrito; $('#login').hidden = !restrito;
       $('#loginTexto').textContent = login
         ? 'Use o teclado e o mouse no computador. Ao fechar a janela, o site volta com controle.'
         : 'O Google bloqueou o login na janela controlada. No computador, escolha “Entrar na conta” no menu do site.';
       $('#fecharAviso').hidden = !contaGoogle || login;
       if (login) estado('Login no computador · volume liberado');
       else if (contaGoogle) estado('Leia a explicação na tela do computador');
+    }
+    if (m.digitar && lugar === 'site') {
+      aba('teclado');
+      $('#texto').focus();
+      estado(senha ? 'Digite a senha e toque em Enviar.' : 'Digite e toque em Enviar.');
     }
   };
   ws.onclose = e => {
@@ -77,11 +86,13 @@ addEventListener('visibilitychange', () => { if (!document.hidden && !recusado) 
 
 /* Aba Programas: tocar no logo já abre na TV. */
 function aba(p) {
-  const programas = p === true || p === 'programas';
-  $('#programas').hidden = !programas; $('#setas').hidden = programas; $('#botoes').hidden = programas;
-  $('#aProgramas').setAttribute('aria-selected', programas); $('#aSetas').setAttribute('aria-selected', !programas);
+  const teclado = p === 'teclado', programas = p === true || p === 'programas';
+  if (!teclado && document.activeElement === $('#texto')) $('#texto').blur();
+  $('#programas').hidden = !programas; $('#setas').hidden = teclado || programas; $('#teclado').hidden = !teclado; $('#botoes').hidden = teclado || programas;
+  $('#aProgramas').setAttribute('aria-selected', programas); $('#aSetas').setAttribute('aria-selected', !teclado && !programas); $('#aTeclado').setAttribute('aria-selected', teclado);
 }
 $('#aSetas').onclick = () => aba(false); $('#aProgramas').onclick = () => aba('programas');
+$('#aTeclado').onclick = () => { if (lugar !== 'site') return; aba('teclado'); $('#texto').focus(); enviar({ k: 'teclado' }); };
 function listarProgramas(l) {
   $('#programas').replaceChildren(...l.map(p => {
     const b = document.createElement('button'), n = document.createElement('span');
@@ -106,6 +117,10 @@ for (const b of document.querySelectorAll('[data-k]')) {
       setTimeout(() => { b.textContent = nome; b.classList.remove('armado'); armado = 0; }, 3000);
       return;
     }
+    if (b.dataset.k === 'pesquisar') {
+      if (lugar === 'site') { aba('teclado'); $('#texto').focus(); enviar({ k: 'pesquisar' }); }
+      return;
+    }
     enviar({ k: b.dataset.k });
   };
   b.addEventListener('pointerdown', e => {
@@ -117,6 +132,23 @@ for (const b of document.querySelectorAll('[data-k]')) {
 }
 $('#ok').addEventListener('pointerdown', e => { e.preventDefault(); vibrar(12); enviar({ k: 'ok' }); });
 $('#ok').addEventListener('click', e => { if (e.detail === 0) enviar({ k: 'ok' }); });
+
+function modoSenha(v) {
+  v = v === true;
+  if (v !== senha) { senha = v; $('#texto').value = ''; }
+  $('#texto').type = senha ? 'password' : 'text';
+  $('#texto').placeholder = senha ? 'Senha' : 'Digite no site';
+  $('#texto').setAttribute('aria-label', senha ? 'Senha' : 'Texto para enviar ao site');
+  $('#ajuda').hidden = !senha;
+  $('#ajuda').textContent = senha ? 'O texto vai pelo controle protegido e não fica guardado neste celular.' : '';
+}
+$('#escrever').addEventListener('submit', e => {
+  e.preventDefault();
+  const t = $('#texto').value;
+  if (!t || !vivo) return;
+  enviar({ t }); vibrar(20); $('#texto').value = ''; $('#texto').focus();
+});
+$('#fecharTeclado').addEventListener('click', () => { enviar({ k: 'fecharTeclado' }); aba(false); });
 
 addEventListener('contextmenu', e => { if (!e.target.matches('input')) e.preventDefault(); });
 conectar();

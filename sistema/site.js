@@ -36,7 +36,7 @@ const http = u => { try { return /^https?:$/.test(new URL(u).protocol); } catch 
 exports.aberto = () => !!jan;
 exports.emFoco = () => !!jan?.isFocused();
 exports.fechar = () => { const j = jan; jan = null; j?.destroy(); };
-exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoShorts, aoVideo, aoGoogle }) => {
+exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoShorts, aoVideo, aoSenha, aoDigitar, aoGoogle }) => {
   exports.fechar();
   const s = session.fromPartition('persist:sites'), casa = new URL(url);
   liberado = hostInterno(casa.hostname) ? casa.host : null;
@@ -64,6 +64,8 @@ exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoShorts, aoVideo, ao
   c.ipc.on('site-voltar', () => { const h = c.navigationHistory, i = h.getActiveIndex(); if (i > 0) h.goToIndex(i - 1); else j.close(); });
   c.ipc.on('site-video', (_e, v) => aoVideo(v));
   c.ipc.on('site-shorts', (_e, v) => aoShorts(v === true));
+  c.ipc.on('site-senha', (_e, v) => aoSenha(v === true));
+  c.ipc.on('site-digitar', () => aoDigitar());
   j.on('app-command', (_e, k) => { if (k === 'browser-backward') c.send('comando', 'voltar'); });
   j.on('focus', aoFocar); j.on('blur', aoFocar);
   j.on('closed', () => { if (jan === j) jan = null; aoFechar(); });
@@ -80,4 +82,15 @@ exports.comando = k => {
   c.executeJavaScript(`(() => { if (document.fullscreenElement) return document.exitFullscreen();
     const b = document.querySelector('.ytp-fullscreen-button'); if (b && b.offsetParent) return void b.click();
     const v = [...document.querySelectorAll('video')].sort((a, b) => b.offsetWidth - a.offsetWidth)[0]; if (v) return v.requestFullscreen(); })()`, true).catch(() => {});
+};
+exports.texto = (t, enter) => {
+  if (!jan) return;
+  if (!jan.isFocused()) jan.focus();
+  const c = jan.webContents;
+  if (t) c.insertText(t);
+  if (enter) {
+    c.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+    c.sendInputEvent({ type: 'char', keyCode: '\r' });
+    c.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+  }
 };

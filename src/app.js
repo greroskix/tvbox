@@ -1,7 +1,6 @@
 const $ = s => document.querySelector(s);
 const camada = $('#camada'), inicio = $('#inicio'), trilhos = { abertos: $('#abertos'), streaming: $('#streaming'), apps: $('#apps') };
 let config, estado, movendo = null, dispositivo = 'celular', joyTipo = 'xbox', pilha = [], ultimoUid = null, abrindo = 0, explicaContaGoogleVisivel = false;
-const primeiroCliqueConta = new Set();
 const simples = () => false;
 const infoIcones = new Map(); // uid -> {src, rgb, cheia}
 const CATEGORIAS = [['abertos', 'Canais abertos'], ['streaming', 'Serviços de streaming'], ['apps', 'Apps']];
@@ -159,17 +158,6 @@ const gravar = () => (async () => {
 })().catch(() => avisar('Não consegui salvar a mudança.'));
 async function abrir(item) {
   if (Date.now() - abrindo < 1500) return; // evita abrir duas vezes no toque duplo
-  const conta = item.tipo === 'site' && /globoplay\.globo\.com|youtube\.com|open\.spotify\.com|sbt/i.test(`${item.nome} ${item.alvo}`);
-  if (conta && !primeiroCliqueConta.has(item.uid)) {
-    primeiroCliqueConta.add(item.uid);
-    painel(item.nome, el('p', { textContent: 'Esta aplicação pode precisar de uma conta. Se ainda não entrou, escolha “Entrar na conta”.' }), lista(
-      linha('Entrar na conta', async () => { fecharPaineis(false); try { const r = await chamar('entrarConta', item.uid); if (r?.aviso) avisar(r.aviso); } catch { avisar('Não consegui abrir a janela de login.'); } }),
-      linha('Continuar sem entrar', () => { fecharPaineis(false); abrir(item); })
-    ));
-    pilha.at(-1).dataset.celular = 1;
-    pilha.at(-1).querySelector('.linha')?.setAttribute('data-soaqui', '1');
-    return;
-  }
   abrindo = Date.now(); som(660, .12); avisar(`Abrindo ${item.nome}…`);
   try { siteAberto = await chamar('abrir', item) || false; }
   catch { avisar(`${item.nome} não abriu. ${item.tipo === 'site' ? 'Confira o link e o navegador em Editar bloco.' : 'Ele pode ter sido desinstalado ou mudado de lugar.'}`); }
