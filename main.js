@@ -27,6 +27,7 @@ const dirIcones = path.join(dados, 'icones');
 const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, dados, iniciar });
 
 let win, config, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
+let loginEmCurso = false, avisoContaGoogle = false, pedidoLogin = 0;
 
 const PADRAO = {
   versao: 12, sons: true, modo: 'padrao', wifi: '', tela: null, dicas: 'auto', descanso: true,
@@ -246,9 +247,66 @@ function fecharSite() {
     fechandoPerfil = fechandoExt;
   }
 }
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+function perfilEmUso(perfil) {
+  const nomes = WIN ? ['lockfile'] : ['SingletonLock', 'lockfile'];
+  return nomes.some(nome => { try { fs.lstatSync(path.join(perfil, nome)); return true; } catch { return false; } });
+}
+async function aguardarPerfil(perfil, uso, meu, limite = 0) {
+  const comecou = Date.now();
+  while (!saindo && meu === pedidoLogin) {
+    if (perfilEmUso(perfil) === uso) return true;
+    if (limite && Date.now() - comecou > limite) return false;
+    await esperar(250);
+  }
+  return false;
+}
+async function avisarContaGoogle(item, pedidoSite = pedido) {
+  if (avisoContaGoogle || loginEmCurso || pedidoSite !== pedido || !win) return;
+  avisoContaGoogle = true;
+  fecharSite(); await fechandoPerfil;
+  noSite = false; irPara('launcher'); trazerLauncher(); contarLugar();
+  win?.webContents.send('conta-google', item.uid);
+}
+async function entrarConta(uid) {
+  const item = config.itens.find(i => i.uid === uid && i.tipo === 'site');
+  if (!item) throw new Error('Este site não existe mais');
+  if (loginEmCurso) return { aviso: 'A janela de login já está aberta.' };
+  const meu = ++pedidoLogin;
+  loginEmCurso = true; avisoContaGoogle = false; contarLugar();
+  try {
+    const todos = sistema.navegadores();
+    const id = item.navegador === 'padrao' ? (sistema.navegadorPadrao ? await sistema.navegadorPadrao() : null) : item.navegador;
+    const n = todos.find(x => x.id === id);
+    if (n?.id === 'firefox') return { aviso: 'No Firefox, entre direto no site.' };
+    if (item.navegador === 'interno') return { aviso: 'Neste modo, entre direto no site aberto pelo launcher.' };
+    if (!item.cheia || !n) return { aviso: 'Abra o site direto para entrar na conta. O login separado está disponível em janela controlada.' };
+
+    fecharSite(); await fechandoPerfil;
+    // O login e o controle usam o mesmo perfil, sem manter o navegador remoto aberto.
+    if (!await aguardarPerfil(n.perfil, false, meu)) return;
+    fs.mkdirSync(n.perfil, { recursive: true });
+    const args = ['--new-window', item.alvo, `--user-data-dir=${n.perfil}`];
+    await iniciar(n.exe, args, sistema.ambiente?.());
+    if (!await aguardarPerfil(n.perfil, true, meu, 20000)) throw new Error('A janela de login não abriu.');
+    await aguardarPerfil(n.perfil, false, meu);
+    if (meu !== pedidoLogin || saindo) return;
+    loginEmCurso = false; contarLugar(); trazerLauncher();
+    await abrir(item);
+  } catch (e) {
+    if (meu === pedidoLogin) {
+      loginEmCurso = false; contarLugar(); trazerLauncher();
+      celular.avisar({ aviso: `${item.nome}: não consegui abrir a janela de login.` });
+    }
+    throw e;
+  } finally {
+    if (meu === pedidoLogin && loginEmCurso && !saindo) { loginEmCurso = false; contarLugar(); }
+  }
+}
 async function abrirSite(item) {
   const url = new URL(item.alvo);
   if (!/^https?:$/.test(url.protocol)) throw new Error('Endereço inválido');
+  const meuPedido = pedido;
   shortsNoSite = false; videoNoSite = {};
   const avisos = {
     aoVideo: v => { videoNoSite = { video: v?.video === true, pular: v?.pular === true, botoes: Array.isArray(v?.botoes) ? v.botoes.filter(b => SITE.includes(b)) : [] }; contarLugar(); },
@@ -257,7 +315,7 @@ async function abrirSite(item) {
   if (item.navegador === 'interno') {
     await externo.fechar();
     site.abrir(url.href, {
-      limites: telaEscolhida().bounds, icone: path.join(__dirname, 'build', 'icon.png'), aoFocar: () => { if (site.aberto()) irPara('site'); },
+      limites: telaEscolhida().bounds, icone: path.join(__dirname, 'build', 'icon.png'), aoFocar: () => { if (site.aberto()) irPara('site'); }, aoGoogle: () => avisarContaGoogle(item, meuPedido),
       aoFechar: () => { if (win && !site.aberto()) { irPara('launcher'); win.show(); win.focus(); } }, ...avisos
     });
     irPara('site');
@@ -276,10 +334,10 @@ async function abrirSite(item) {
         : [`--app=${url.href}`, '--start-fullscreen', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${n.perfil}`];
       if (n.id !== 'firefox') {
         const meu = pedido, cancelado = () => meu !== pedido;
-        const comControle = await externo.abrir({ cancelado, exe: n.exe, args, env, url: url.href, perfil: n.perfil, fecharPerfil: sistema.fecharPerfil && (() => sistema.fecharPerfil(n.perfil)), registrar, ...avisos,
+        const comControle = await externo.abrir({ cancelado, exe: n.exe, args, env, url: url.href, perfil: n.perfil, fecharPerfil: sistema.fecharPerfil && (() => sistema.fecharPerfil(n.perfil)), registrar, aoGoogle: () => avisarContaGoogle(item, meu), ...avisos,
           aoFechar: () => { if (!comSite() && (lugar === 'site' || lugar === 'navegador')) { noSite = false; irPara('launcher'); trazerLauncher(); } } });
-        if (comControle) { noSite = false; irPara('site'); return 'interno'; }
         if (cancelado()) return 'cancelado'; // apertou Início ou abriu outra coisa enquanto este abria
+        if (comControle) { noSite = false; irPara('site'); return 'interno'; }
         // Este navegador não aceitou o controle: abre o site mesmo assim, só sem as setas.
         celular.avisar({ aviso: 'O site abriu, mas as setas não funcionam neste navegador. Toque em Início para sair.' });
       }
@@ -299,6 +357,8 @@ async function abrirSite(item) {
 }
 // Devolve como o que abriu é controlado: site interno, navegador remoto ou programa.
 async function abrir(item) {
+  if (loginEmCurso) return false;
+  avisoContaGoogle = false;
   abriuAlgo = true;
   if (comSite() || siteAberto) { fecharSite(); await fechandoPerfil; }
   let jeito = item.tipo === 'site' ? 'externo' : false;
@@ -356,6 +416,17 @@ const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 't
 const navegar = c => win?.webContents.send('comando', c);
 async function receber(m) {
   ultimoCelular = Date.now();
+  if (loginEmCurso || avisoContaGoogle) {
+    if (m.k === 'volume+' || m.k === 'volume-') {
+      try { await sistema.ajustarVolume(m.k === 'volume+' ? 1 : -1); }
+      catch { celular.avisar({ aviso: 'O volume não está disponível neste computador.' }); }
+      return;
+    }
+    if (!loginEmCurso && avisoContaGoogle && m.k === 'fecharAviso') {
+      avisoContaGoogle = false; win?.webContents.send('fechar-aviso-conta-google'); contarLugar();
+    }
+    return;
+  }
   if (typeof m.abrir === 'string') return abrirPeloCelular(m.abrir);
   if (typeof m.k !== 'string') return;
   if (m.k === 'inicio') { voltarAoLauncher(); return navegar('celular'); }
@@ -386,7 +457,7 @@ async function abrirPeloCelular(uid) {
   try { navegar({ interno: 'abriu-interno', externo: 'abriu-externo' }[await abrir(item)] || 'abriu-programa'); }
   catch (e) { registrar('abrir pelo celular', e); celular.avisar({ aviso: `${item.nome} não abriu.` }); }
 }
-const contarLugar = () => celular.avisar({ lugar, shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, botoes: lugar === 'site' ? videoNoSite.botoes || [] : [], simples: modoAtual === 'simples', menu: lugar === 'launcher' && modoAtual !== 'simples' });
+const contarLugar = () => celular.avisar({ lugar, shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, botoes: lugar === 'site' ? videoNoSite.botoes || [] : [], simples: modoAtual === 'simples', menu: lugar === 'launcher' && modoAtual !== 'simples', login: loginEmCurso, contaGoogle: avisoContaGoogle });
 async function ligarCelular() {
   await celular.ligar({ raiz: path.join(__dirname, 'src'), segredo: config.chave, receber,
     mudou: () => { win?.webContents.send('celulares', celular.conectados()); contarLugar(); mandarProgramas(); } });
@@ -449,6 +520,8 @@ rota('iconeItem', async pedidoItem => {
   return naPastaDeIcones(i.icone) && lerImagem(i.icone) || (i.tipo === 'site' ? iconeSite(i.alvo) : (await iconesDe([i]))[0]);
 });
 rota('abrir', i => { const item = config.itens.find(x => x.uid === i?.uid); if (!item) throw new Error('Este bloco não existe mais'); return abrir(item); });
+rota('entrarConta', uid => entrarConta(uid));
+rota('fecharAvisoContaGoogle', () => { avisoContaGoogle = false; contarLugar(); });
 rota('escolherImagem', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Escolha a imagem do bloco', properties: ['openFile'], filters: [{ name: 'Imagens', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'] }] });
   if (r.canceled) return null;
@@ -532,7 +605,7 @@ app.on('window-all-closed', () => app.quit());
 let saindo = false;
 app.on('before-quit', e => {
   if (saindo) return;
-  e.preventDefault(); saindo = true; celular.desligar();
+  e.preventDefault(); saindo = true; pedidoLogin++; loginEmCurso = false; celular.desligar();
   if (siteAberto) fecharSite();
   Promise.race([Promise.all([externo.fechar(), fechandoPerfil]), new Promise(r => setTimeout(r, 5000))]).finally(() => app.quit());
 });

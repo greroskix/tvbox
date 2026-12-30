@@ -36,7 +36,7 @@ const http = u => { try { return /^https?:$/.test(new URL(u).protocol); } catch 
 exports.aberto = () => !!jan;
 exports.emFoco = () => !!jan?.isFocused();
 exports.fechar = () => { const j = jan; jan = null; j?.destroy(); };
-exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoShorts, aoVideo }) => {
+exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoShorts, aoVideo, aoGoogle }) => {
   exports.fechar();
   const s = session.fromPartition('persist:sites'), casa = new URL(url);
   liberado = hostInterno(casa.hostname) ? casa.host : null;
@@ -50,8 +50,17 @@ exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoShorts, aoVideo }) 
   });
   j.removeMenu();
   const c = j.webContents;
+  let googleDetectado = false;
+  const detectarGoogle = u => {
+    let host = ''; try { host = new URL(u).hostname.toLowerCase(); } catch { return false; }
+    if (host !== 'accounts.google.com' || googleDetectado) return false;
+    googleDetectado = true; setImmediate(() => aoGoogle?.(u)); return true;
+  };
   c.setWindowOpenHandler(({ url: u }) => { if (http(u)) setImmediate(() => { if (jan === j) c.loadURL(u).catch(() => {}); }); return { action: 'deny' }; });
-  for (const ev of ['will-navigate', 'will-redirect']) c.on(ev, (e, u) => { if (!http(e.url || u)) e.preventDefault(); });
+  for (const ev of ['will-navigate', 'will-redirect']) c.on(ev, (e, u) => {
+    if (!http(e.url || u)) e.preventDefault();
+    else if (detectarGoogle(e.url || u)) e.preventDefault();
+  });
   c.ipc.on('site-voltar', () => { const h = c.navigationHistory, i = h.getActiveIndex(); if (i > 0) h.goToIndex(i - 1); else j.close(); });
   c.ipc.on('site-video', (_e, v) => aoVideo(v));
   c.ipc.on('site-shorts', (_e, v) => aoShorts(v === true));

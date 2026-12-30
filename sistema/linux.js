@@ -96,6 +96,18 @@ module.exports = ({ dados, iniciar }) => ({
     });
   },
   ambiente: limpo,
+  async ajustarVolume(delta) {
+    const tentativas = [
+      ['/usr/bin/wpctl', ['set-volume', '@DEFAULT_AUDIO_SINK@', delta > 0 ? '5%+' : '5%-']],
+      ['/usr/bin/pactl', ['set-sink-volume', '@DEFAULT_SINK@', delta > 0 ? '+5%' : '-5%']]
+    ];
+    let ultimo;
+    for (const [exe, args] of tentativas) try {
+      await new Promise((ok, erro) => execFile(exe, args, { timeout: 3000 }, e => e ? erro(e) : ok()));
+      return;
+    } catch (e) { ultimo = e; }
+    throw ultimo || new Error('Controle de volume indisponível');
+  },
   fechar: pid => { try { process.kill(-pid, 'SIGTERM'); } catch { /* já fechou */ } },
   desligar: () => spawn('/usr/bin/systemctl', ['poweroff']),
   // No Zorin/GNOME o atalho é registrado no próprio sistema, porque no Wayland um app não pode capturar teclas dos outros.

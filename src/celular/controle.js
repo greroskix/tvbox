@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 let chave = location.hash.slice(1);
 try { if (chave) localStorage.chave = chave; else chave = localStorage.chave || ''; } catch { /* navegação privada */ }
 
-let ws, tentar, recusado = false, lugar = '', simples = false;
+let ws, tentar, recusado = false, lugar = '', simples = false, login = false, contaGoogle = false;
 const estado = (t, ruim) => { $('#estado').textContent = t; $('#estado').classList.toggle('ruim', !!ruim); };
 /* Mensagens criptografadas com a chave do QR Code. A chave em si nunca passa pela rede. */
 const cofre = nacl.hash(new TextEncoder().encode('minha-tv-box:' + chave)).subarray(0, 32);
@@ -48,6 +48,18 @@ function conectar() {
     // Só aparecem os botões que o site aberto tem naquele momento.
     if (Array.isArray(m.botoes)) for (const f of document.querySelectorAll('[data-extras]')) { for (const b of f.children) b.hidden = !m.botoes.includes(b.dataset.k); f.hidden = [...f.children].every(b => b.hidden); }
     if ('pular' in m) $('#pular').hidden = !m.pular;
+    if ('login' in m || 'contaGoogle' in m) {
+      login = m.login === true; contaGoogle = m.contaGoogle === true;
+      const restrito = login || contaGoogle;
+      $('#abas').hidden = restrito; $('#programas').hidden = restrito || !$('#aProgramas').getAttribute('aria-selected')?.includes('true');
+      $('#setas').hidden = restrito; $('#botoes').hidden = restrito; $('#login').hidden = !restrito;
+      $('#loginTexto').textContent = login
+        ? 'Use o teclado e o mouse no computador. Ao fechar a janela, o site volta com controle.'
+        : 'O Google bloqueou o login na janela controlada. No computador, escolha “Entrar na conta” no menu do site.';
+      $('#fecharAviso').hidden = !contaGoogle || login;
+      if (login) estado('Login no computador · volume liberado');
+      else if (contaGoogle) estado('Leia a explicação na tela do computador');
+    }
   };
   ws.onclose = e => {
     vivo = false;

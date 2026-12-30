@@ -1,6 +1,7 @@
 const $ = s => document.querySelector(s);
 const camada = $('#camada'), inicio = $('#inicio'), trilhos = { abertos: $('#abertos'), streaming: $('#streaming'), apps: $('#apps') };
-let config, estado, movendo = null, dispositivo = 'celular', joyTipo = 'xbox', pilha = [], ultimoUid = null, abrindo = 0;
+let config, estado, movendo = null, dispositivo = 'celular', joyTipo = 'xbox', pilha = [], ultimoUid = null, abrindo = 0, explicaContaGoogleVisivel = false;
+const primeiroCliqueConta = new Set();
 const simples = () => false;
 const infoIcones = new Map(); // uid -> {src, rgb, cheia}
 const CATEGORIAS = [['abertos', 'Canais abertos'], ['streaming', 'Serviços de streaming'], ['apps', 'Apps']];
@@ -158,6 +159,17 @@ const gravar = () => (async () => {
 })().catch(() => avisar('Não consegui salvar a mudança.'));
 async function abrir(item) {
   if (Date.now() - abrindo < 1500) return; // evita abrir duas vezes no toque duplo
+  const conta = item.tipo === 'site' && /globoplay\.globo\.com|youtube\.com|open\.spotify\.com|sbt/i.test(`${item.nome} ${item.alvo}`);
+  if (conta && !primeiroCliqueConta.has(item.uid)) {
+    primeiroCliqueConta.add(item.uid);
+    painel(item.nome, el('p', { textContent: 'Esta aplicação pode precisar de uma conta. Se ainda não entrou, escolha “Entrar na conta”.' }), lista(
+      linha('Entrar na conta', async () => { fecharPaineis(false); try { const r = await chamar('entrarConta', item.uid); if (r?.aviso) avisar(r.aviso); } catch { avisar('Não consegui abrir a janela de login.'); } }),
+      linha('Continuar sem entrar', () => { fecharPaineis(false); abrir(item); })
+    ));
+    pilha.at(-1).dataset.celular = 1;
+    pilha.at(-1).querySelector('.linha')?.setAttribute('data-soaqui', '1');
+    return;
+  }
   abrindo = Date.now(); som(660, .12); avisar(`Abrindo ${item.nome}…`);
   try { siteAberto = await chamar('abrir', item) || false; }
   catch { avisar(`${item.nome} não abriu. ${item.tipo === 'site' ? 'Confira o link e o navegador em Editar bloco.' : 'Ele pode ter sido desinstalado ou mudado de lugar.'}`); }
@@ -254,6 +266,7 @@ function voltar() {
   dicas();
 }
 function fecharPaineis(redesenhar = true, uid) {
+  if (explicaContaGoogleVisivel) { explicaContaGoogleVisivel = false; chamar('fecharAvisoContaGoogle').catch(() => {}); }
   pilha = Object.assign([], { volta: pilha.volta });
   camada.hidden = true; camada.replaceChildren();
   if (redesenhar) desenhar(uid); else pilha.volta?.focus();
@@ -307,8 +320,16 @@ function telaSite(item) {
   const salvo = linha(item ? 'Salvar mudanças' : 'Adicionar à tela inicial', salvarSite);
   painel(item ? 'Editar site' : 'Adicionar site', el('label', { className: 'rotulo' }, 'Nome', nome), el('label', { className: 'rotulo' }, 'Link', link), lista(lCat, lNav, lModo, salvo, prontos), ajuda);
 }
-function menuItem(item) {
-  painel(item.nome, lista(
+function menuItem(item, avisoGoogle = false) {
+  const entrar = item.tipo === 'site' ? linha('Entrar na conta', async () => {
+    fecharPaineis(false);
+    try { const r = await chamar('entrarConta', item.uid); if (r?.aviso) avisar(r.aviso); }
+    catch { avisar('Não consegui abrir a janela de login.'); }
+  }) : null;
+  if (entrar) entrar.dataset.soaqui = 1;
+  explicaContaGoogleVisivel = avisoGoogle;
+  painel(item.nome, avisoGoogle ? el('p', { className: 'avisoContaGoogle', textContent: 'O Google bloqueou o login nesta janela controlada. Escolha “Entrar na conta”, use o teclado e o mouse e feche a janela. O site volta com controle.' }) : null, lista(
+    entrar,
     linha('Mudar de lugar', () => { movendo = item; fecharPaineis(true, item.uid); }),
     item.tipo === 'site' ? linha('Mudar nome, link ou navegador', () => telaSite(item)) : linha('Trocar o nome', () => {
       const c = el('input', { className: 'f campo', value: item.nome, maxLength: 40, spellcheck: false });
@@ -325,6 +346,16 @@ function menuItem(item) {
       config.itens = config.itens.filter(i => i !== item); gravar(); fecharPaineis(); avisar(`${item.nome} saiu da tela inicial. ${item.tipo === 'site' ? '' : 'O programa continua instalado.'}`);
     }, { perigo: true }))).dataset.celular = 1;
 }
+tv.aoContaGoogle(uid => {
+  const item = config?.itens.find(i => i.uid === uid && i.tipo === 'site');
+  if (!item) return;
+  fecharPaineis(false);
+  menuItem(item, true);
+});
+tv.aoFecharAvisoContaGoogle(() => {
+  explicaContaGoogleVisivel = false;
+  document.querySelector('.avisoContaGoogle')?.remove();
+});
 function mover(dir) {
   if (dir === 'ArrowUp' || dir === 'ArrowDown') return;
   const irmaos = config.itens.filter(i => grupo(i) === grupo(movendo)), alvo = irmaos[irmaos.indexOf(movendo) + (dir === 'ArrowLeft' ? -1 : 1)];

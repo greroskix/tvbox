@@ -51,6 +51,11 @@ module.exports = ({ pasta, dados, iniciar }) => {
       });
     },
     administrador: () => new Promise(ok => execFile(sys('whoami.exe'), ['/groups'], { windowsHide: true, timeout: 5000 }, (e, t) => ok(!e && /S-1-16-(12288|16384)/.test(t)))),
+    ajustarVolume: delta => new Promise((ok, erro) => {
+      const tecla = delta > 0 ? 175 : 174;
+      const codigo = `Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class TvBoxVolume { [DllImport("user32.dll")] public static extern void keybd_event(byte tecla, byte scan, uint flags, UIntPtr extra); }'; [TvBoxVolume]::keybd_event(${tecla}, 0, 0, [UIntPtr]::Zero); [TvBoxVolume]::keybd_event(${tecla}, 0, 2, [UIntPtr]::Zero)`;
+      execFile(sys('WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(codigo, 'utf16le').toString('base64')], { windowsHide: true, timeout: 5000 }, e => e ? erro(e) : ok());
+    }),
     fechar: pid => spawn(sys('taskkill.exe'), ['/PID', String(pid), '/T', '/F'], { windowsHide: true }).on('error', () => {}),
     desligar: () => spawn(sys('shutdown.exe'), ['/s', '/t', '0'], { windowsHide: true })
   };

@@ -32,11 +32,16 @@ exports.abrir = async o => {
   }
   return false;
 };
-async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, aoFechar, aoShorts, aoVideo }, jeito) {
+async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, aoFechar, aoShorts, aoVideo, aoGoogle }, jeito) {
   const canal = jeito === 'canal', arqPorta = path.join(perfil, 'DevToolsActivePort'), inicio = Date.now();
   if (!canal) fs.rmSync(arqPorta, { force: true });
   const p = spawn(exe, [...args, canal ? '--remote-debugging-pipe' : '--remote-debugging-port=0'], { env, detached: process.platform !== 'win32', stdio: canal ? ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] : 'ignore' });
   const n = nav = { p, url, fecharPerfil, pronto: false, vivo: true, seq: 0, espera: new Map(), paginas: [] };
+  const detectarGoogle = u => {
+    let host = ''; try { host = new URL(u).hostname.toLowerCase(); } catch { return false; }
+    if (host !== 'accounts.google.com' || n.googleDetectado) return false;
+    n.googleDetectado = true; setImmediate(() => aoGoogle?.(u)); return true;
+  };
   let falhou = false;
   const fim = new Promise(r => {
     p.once('error', e => { n.vivo = false; r(e.message); });
@@ -78,6 +83,7 @@ async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, ao
   async function preparar(sessionId, info) {
     const s = { id: sessionId, alvo: info.targetId };
     n.paginas.push(s);
+    detectarGoogle(info.url);
     await envia('Page.enable', {}, sessionId);
     await envia('Fetch.enable', { patterns: DE_CASA }, sessionId);
     await envia('Runtime.enable', {}, sessionId);
@@ -88,11 +94,13 @@ async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, ao
   function chegou(m) {
     if (m.id) { const e = n.espera.get(m.id); n.espera.delete(m.id); return e && (m.error ? e.erro(new Error(m.error.message)) : e.ok(m.result)); }
     const q = m.params || {}, s = n.paginas.find(x => x.id === m.sessionId);
+    if (m.method === 'Target.targetInfoChanged' && q.targetInfo?.type === 'page') detectarGoogle(q.targetInfo.url);
     if (m.method === 'Target.attachedToTarget') {
       const seguir = () => envia('Runtime.runIfWaitingForDebugger', {}, q.sessionId).catch(() => {});
       if (q.targetInfo.type === 'page' && /^(https?:|about:blank$|$)/.test(q.targetInfo.url)) return preparar(q.sessionId, q.targetInfo).catch(e => registrar('navegador', e)).then(seguir);
       return seguir();
     }
+    if (m.method === 'Page.frameNavigated' && !q.frame?.parentId) detectarGoogle(q.frame.url);
     if (m.method === 'Target.detachedFromTarget') { n.paginas = n.paginas.filter(x => x.id !== q.sessionId); return; }
     if (m.method === 'Fetch.requestPaused') {
       let h = 'localhost'; try { h = new URL(q.request.url).hostname; } catch { /* endereço estranho: recusa */ }
