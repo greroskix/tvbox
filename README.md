@@ -26,8 +26,6 @@ npm.cmd install
 npm.cmd start
 ```
 
-*(Se o PowerShell permitir scripts `.ps1`, também funciona com `npm install` e `npm start`.)*
-
 ## Estrutura do projeto
 
 - `main.js`, `preload.js`: processo principal do Electron
@@ -40,4 +38,6 @@ npm.cmd start
 
 - A comunicação entre o celular e o computador é criptografada com a chave do QR Code.
 - O controle só funciona para aparelhos na mesma rede local.
+- O app não inicia junto com o sistema nem altera regras do firewall.
+- O controle pelo celular fica limitado ao launcher e aos sites abertos nele; ele não move o mouse nem envia teclas para outros programas.
 - Em **Opções**, você pode sair das contas dos sites abertos pelo launcher ou exportar/importar sua configuração.

@@ -371,7 +371,7 @@ function telaOpcoes() {
     } catch (e) { avisar(/não é uma configuração/.test(e.message) ? e.message + '.' : 'Não consegui ler esse arquivo.'); }
   });
   for (const l of [lCopiar, lUsar]) if (l) l.dataset.soaqui = 1;
-  painel('Opções', lista(liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, liga('Descanso de tela depois de 10 minutos', 'descanso'), linha('Ver o descanso de tela agora', () => { fecharPaineis(false); descansar(); }), tela, lContas, lCopiar, lUsar),
+  painel('Opções', lista(liga('Sons de navegação', 'sons'), lDicas, liga('Descanso de tela depois de 10 minutos', 'descanso'), linha('Ver o descanso de tela agora', () => { fecharPaineis(false); descansar(); }), tela, lContas, lCopiar, lUsar),
     estado.atalhoOk ? null : el('p', { textContent: 'O atalho Ctrl + Alt + H não pôde ser ligado neste computador. Volte para cá pelo celular, pelo joystick ou abrindo o launcher de novo.' })).dataset.celular = 1;
 }
 

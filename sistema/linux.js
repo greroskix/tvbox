@@ -98,12 +98,6 @@ module.exports = ({ dados, iniciar }) => ({
   ambiente: limpo,
   fechar: pid => { try { process.kill(-pid, 'SIGTERM'); } catch { /* já fechou */ } },
   desligar: () => spawn('/usr/bin/systemctl', ['poweroff']),
-  iniciarJunto(ligado, exe) {
-    const arq = path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'autostart', 'minha-tv-box.desktop');
-    if (!ligado) return fs.rmSync(arq, { force: true });
-    fs.mkdirSync(path.dirname(arq), { recursive: true });
-    fs.writeFileSync(arq, `[Desktop Entry]\nType=Application\nName=Minha TV Box\nExec=${exe}\nIcon=minha-tv-box\nX-GNOME-Autostart-enabled=true\n`);
-  },
   // No Zorin/GNOME o atalho é registrado no próprio sistema, porque no Wayland um app não pode capturar teclas dos outros.
   atalhoGnome(exe) {
     const base = 'org.gnome.settings-daemon.plugins.media-keys';

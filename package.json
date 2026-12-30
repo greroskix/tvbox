@@ -31,12 +31,6 @@
       "src/**",
       "build/icon.png"
     ],
-    "extraResources": [
-      {
-        "from": "ps",
-        "to": "ps"
-      }
-    ],
     "win": {
       "target": "dir",
       "icon": "build/icon.png"

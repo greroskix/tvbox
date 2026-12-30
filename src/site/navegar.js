@@ -99,9 +99,6 @@ if (window.top === window) {
   ];
   const perfil = PERFIS.find(([h]) => h.test(location.hostname))?.[1] || { botoes: VIDEOS };
   const botao = k => { try { return perfil.botoes[k]?.(); } catch { return null; } };
-  // Teclas do próprio site: marca para a leitura de setas daqui não pegar de volta.
-  let deixarPassar = 0;
-  const tecla = t => { deixarPassar = Date.now() + 400; ipcRenderer.send('site-tecla', t); };
   const janelaAberta = () => [...document.querySelectorAll('[role=dialog],[aria-modal=true],dialog[open]')].find(d => d.offsetWidth > 200 && d.offsetHeight > 120 && d.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
   const GUIA = 'nav,ytd-guide-renderer,ytd-mini-guide-renderer,#guide';
   // O vídeo principal da página é um item só: dentro dele, as setas avançam e voltam, e OK pausa.
@@ -149,7 +146,6 @@ if (window.top === window) {
   function laco() {
     if (atual) desenhar();
     const s = !!document.activeElement?.matches?.('input[type=password]') || (!digitando() && !!atual?.isConnected && atual.matches('input[type=password]'));
-    if (s !== campoSenha) { campoSenha = s; ipcRenderer.send('site-senha', s); }
     const sh = emShorts();
     if (sh !== shorts) { shorts = sh; lado = null; if (sh) { atual = null; desenhar(); } ipcRenderer.send('site-shorts', sh); }
     if (Date.now() - ultimaBusca > 700) { ultimaBusca = Date.now(); achados = Object.keys(perfil.botoes).filter(k => k !== 'play' && botao(k)); escolherPrimeiro(); }
@@ -216,11 +212,10 @@ if (window.top === window) {
   const emAnuncio = () => !!document.querySelector('#movie_player.ad-showing');
   const botaoPular = () => botao('pular') || [...document.querySelectorAll('.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button')].find(b => b.offsetWidth > 10 && !b.disabled && b.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
   function clicarEm(b) {
-    const r = b.getBoundingClientRect(); ipcRenderer.send('site-clicar', r.x + r.width / 2, r.y + r.height / 2);
+    b.click();
   }
   function pulo(v, s) {
     const b = botao(s > 0 ? 'avancar10' : 'voltar10'); if (b) return b.click();
-    const t = perfil.teclas?.[s > 0 ? 'avancar10' : 'voltar10']; if (t && v) return tecla(t);
     if (!v || emAnuncio()) return;
     const fim = v.seekable.length ? v.seekable.end(v.seekable.length - 1) : v.duration || Infinity;
     v.currentTime = Math.max(0, Math.min(fim, v.currentTime + s));
@@ -237,23 +232,7 @@ if (window.top === window) {
   function comando(k, x, y) {
     clearTimeout(espera);
     const cheia = !!document.fullscreenElement, v = video(), jg = jogador(), pular = botaoPular();
-    if (k === 'pesquisar') {
-      const campo = () => {
-        const campos = [...document.querySelectorAll(TEXTO)].filter(e => visivel(e) && !e.disabled);
-        return campos.find(e => /search|busca|pesquis|query/i.test(`${e.type} ${e.name} ${e.id} ${e.getAttribute('aria-label')} ${e.placeholder}`)) || campos[0];
-      };
-      const abrirCampo = () => {
-        const e = campo();
-        if (e) { atual = e; e.focus(); e.select?.(); ipcRenderer.send('site-digitar'); return true; }
-        return false;
-      };
-      if (abrirCampo()) return;
-      const b = porTexto(/pesquis|buscar|search/i) || [...document.querySelectorAll('[aria-label],[title]')].find(e => /pesquis|buscar|search/i.test(`${e.getAttribute('aria-label')} ${e.title}`) && e.offsetWidth > 0);
-      if (b) { b.click(); setTimeout(abrirCampo, 350); }
-      return;
-    }
     if (k === 'telacheia') {
-      if (perfil.teclas?.telacheia && v) return tecla(perfil.teclas.telacheia);
       if (cheia) return document.exitFullscreen();
       const b = q('.ytp-fullscreen-button') || v && porTexto(/^(tela cheia|entrar em tela cheia|full ?screen|enter full ?screen)/i);
       return b ? b.click() : v?.requestFullscreen().catch(() => {});
@@ -266,7 +245,6 @@ if (window.top === window) {
       if (k === 'ok') return pular ? clicarEm(pular) : alternar(v);
       if (k === 'cima' || k === 'baixo') { // mostra os botões do player antes de procurar por eles
         if (noYoutube() && cheia) return;
-        const r = v.getBoundingClientRect(); ipcRenderer.send('site-mover', r.x + r.width / 2 + (Date.now() % 9), r.y + r.height * .6);
         if (!noYoutube()) { atual = jg || v; espera = setTimeout(() => andar(k, 9), 250); return; }
       }
     }
@@ -293,15 +271,14 @@ if (window.top === window) {
     if (k === 'voltar') {
       if (cheia) return document.exitFullscreen();
       if (digitando()) return document.activeElement.blur();
-      const d = janelaAberta(); if (d && d !== fechada) { fechada = d; atual = null; return tecla('Escape'); }
+      const d = janelaAberta(); if (d && d !== fechada) { fechada = d; atual = null; return d.close?.(); }
       return ipcRenderer.send('site-voltar');
     }
     if (k === 'ok') {
       if (!atual?.isConnected) return andar('baixo');
       if (alvo.get(atual)?.isConnected) return alvo.get(atual).click();
-      if (atual.matches(TEXTO)) { atual.focus(); return ipcRenderer.send('site-digitar'); }
-      const r = atual.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, t = document.elementFromPoint(x, y);
-      return t && document.hasFocus() && (atual.contains(t) || t.contains(atual)) ? ipcRenderer.send('site-clicar', x, y) : atual.click();
+      if (atual.matches(TEXTO)) return atual.blur();
+      return atual.click();
     }
     if (!['cima', 'baixo', 'esquerda', 'direita'].includes(k)) return;
     andar(k);
@@ -310,18 +287,8 @@ if (window.top === window) {
   // Página guardada pelo navegador voltou à tela: avisa de novo o que ela tem.
   addEventListener('pageshow', e => { if (e.persisted) { sinalVideo = ''; campoSenha = shorts = null; } });
   ipcRenderer.on('comando', (_e, k) => comando(k));
-  // Antes de receber o texto do celular, põe o cursor no campo certo.
-  ipcRenderer.on('preparar-texto', () => {
-    if (!digitando()) {
-      const c = [...document.querySelectorAll(TEXTO)].filter(visivel);
-      const e = c.find(x => x === atual) || c.find(x => /search|busca|pesquis|query|^q$/i.test(`${x.type} ${x.name} ${x.id} ${x.getAttribute('role')} ${x.placeholder}`)) || c[0];
-      if (e) { atual = e; e.focus(); }
-    }
-    if (digitando()) document.activeElement.select?.();
-    ipcRenderer.send('texto-pronto', !!digitando());
-  });
   addEventListener('keydown', e => {
-    if (Date.now() < deixarPassar || !e.isTrusted || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey) return;
     const k = { ArrowUp: 'cima', ArrowDown: 'baixo', ArrowLeft: 'esquerda', ArrowRight: 'direita', Escape: 'voltar', BrowserBack: 'voltar', GoBack: 'voltar' }[e.key];
     const enter = e.key === 'Enter' && !digitando() && atual?.isConnected;
     if (!k && !enter) return;
