@@ -6,5 +6,3 @@ api.aoCelulares = f => ipcRenderer.on('celulares', (_e, n) => f(n));
 api.aoContaGoogle = f => ipcRenderer.on('conta-google', (_e, uid) => f(uid));
 api.aoFecharAvisoContaGoogle = f => ipcRenderer.on('fechar-aviso-conta-google', f);
 contextBridge.exposeInMainWorld('tv', api);
-
-
